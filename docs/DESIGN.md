@@ -24,7 +24,9 @@ skill-based duel games; everything else (name, world, characters, art) is our ow
 
 Nothing after M4 gets built until M4 ships.
 
-## Movement (M1). Values live in `scripts/player/player.gd`
+## Movement (M1)
+Full catalogue and work order: [mechanics/](mechanics/README.md). Values live in `scripts/player/player.gd`.
+
 | Move | Input | Rule |
 |---|---|---|
 | Run | WASD | 9 m/s, camera-relative; the character always faces aim |
