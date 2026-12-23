@@ -70,19 +70,39 @@ func _run() -> void:
 	Input.action_press("move_forward")
 	await _secs(0.333)
 
-	# Dash
+	# Item 3: tumble (reference): 10 m/s for 0.5 s ≈ 5 m, no steering, no jumping during it.
+	var start := player.global_position
 	await _tap("dash")
 	await _secs(0.05)
-	_check(player.state == Player.State.DASH and player.horizontal_speed() > 18.0, "ground dash")
-
-	# Dash-jump cancel keeps speed
-	await _secs(0.067)
-	await _tap("jump")
-	await _secs(0.033)
-	_check(player.state == Player.State.AIR and player.horizontal_speed() > 17.0,
-		"dash-jump keeps speed (%.1f)" % player.horizontal_speed())
+	_check(player.state == Player.State.DASH and absf(player.horizontal_speed() - player.dash_speed) < 0.01,
+		"tumble moves at 10 m/s (%.2f)" % player.horizontal_speed())
 	Input.action_release("move_forward")
-	await _secs(1.5)
+	Input.action_press("move_right")  # steering attempt: must be ignored
+	await _secs(0.2)
+	_check(player.state == Player.State.DASH and absf(player.velocity.x) < 0.01, "can't steer during a tumble")
+	Input.action_release("move_right")
+	Input.action_press("move_forward")  # hold the tumble's direction so the jump redirects along it
+	await _tap("jump")  # ~0.26 s in: buffered, not a cancel
+	await _secs(0.03)
+	_check(player.state == Player.State.DASH, "jump doesn't cancel a tumble")
+	await _wait_for_state(Player.State.AIR, 0.4)
+	var travelled := Vector2(start.x, start.z).distance_to(Vector2(player.global_position.x, player.global_position.z))
+	_check(travelled > 4.7 and travelled < 5.6, "tumble covers ≈ 5 m (%.2f)" % travelled)
+	await _secs(0.02)
+	var expected_tj := player.dash_speed * (player.jump_keep_ratio + player.jump_redirect_ratio)
+	_check(player.state == Player.State.AIR and player.velocity.y > 0.0 and player.horizontal_speed() > expected_tj - 0.6,
+		"buffered jump fires as the tumble ends, keeping its speed (%.2f)" % player.horizontal_speed())
+	Input.action_release("move_forward")
+	await _wait_for_state(Player.State.GROUND, 2.0)
+	await _secs(0.5)
+
+	# Speed cap: nothing exceeds 10 m/s horizontally.
+	player.teleport(Vector3(0, 8, 0))
+	player.velocity = Vector3(30, 0, 0)
+	await _secs(0.03)
+	_check(player.horizontal_speed() <= player.max_horizontal_speed + 0.001,
+		"horizontal speed capped at 10 m/s (%.2f)" % player.horizontal_speed())
+	await _wait_for_state(Player.State.GROUND, 2.0)
 
 	# Double-tap dash
 	player.teleport(Vector3(0, 1, 0))
@@ -91,7 +111,7 @@ func _run() -> void:
 	await _secs(0.05)
 	await _tap("move_right")
 	await _secs(0.033)
-	_check(player.state == Player.State.DASH and player.velocity.x > 15.0, "double-tap dash right")
+	_check(player.state == Player.State.DASH and player.velocity.x > 9.0, "double-tap dash right")
 	await _secs(0.667)
 
 	# Unlimited air dashes (original rule): dash left, then right, while airborne.
@@ -103,14 +123,14 @@ func _run() -> void:
 	await _secs(0.017)  # simulated presses register one tick late; keep the direction held
 	Input.action_release("move_left")
 	await _secs(0.017)
-	var left_ok := player.state == Player.State.DASH and player.velocity.x < -15.0
+	var left_ok := player.state == Player.State.DASH and player.velocity.x < -9.0
 	await _secs(player.dash_duration + 0.02)
 	Input.action_press("move_right")
 	await _tap("dash")
 	await _secs(0.017)
 	Input.action_release("move_right")
 	await _secs(0.017)
-	_check(left_ok and player.state == Player.State.DASH and player.velocity.x > 15.0
+	_check(left_ok and player.state == Player.State.DASH and player.velocity.x > 9.0
 		and not player.is_on_floor(), "air dash left then right without landing")
 	await _secs(0.133)
 	_check(player.velocity.y < -2.0 and not player.is_on_floor(),
@@ -128,7 +148,7 @@ func _run() -> void:
 	_send("move_right", true)
 	_send("move_right", false)
 	await _secs(0.03)
-	_check(player.state == Player.State.DASH and player.velocity.x > 15.0, "double-tap inside one tick is never lost")
+	_check(player.state == Player.State.DASH and player.velocity.x > 9.0, "double-tap inside one tick is never lost")
 	await _secs(0.6)
 
 	# Two taps too far apart are not a double-tap.
@@ -157,7 +177,7 @@ func _run() -> void:
 	Input.action_press("move_left")
 	await _tap("dash")
 	await _secs(0.08)
-	_check(player.state == Player.State.DASH and player.velocity.x < -15.0,
+	_check(player.state == Player.State.DASH and player.velocity.x < -9.0,
 		"dash pressed during a dash chains into the next one (vel %s)" % player.velocity)
 	Input.action_release("move_left")
 	await _wait_for_state(Player.State.GROUND, 2.0)

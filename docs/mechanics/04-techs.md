@@ -9,7 +9,7 @@ code reads. To add, remove, or rebalance a tech, change a row.
 
 | From | Window (when you may cancel) | Into | Why it exists |
 |---|---|---|---|
-| Tumble / air dash | after 0.08 s | Jump | Dash-jump (speed tech) |
+| Tumble / air dash | (none: a jump is buffered and fires as the tumble ends) | Jump | Tumble-jump (speed tech) |
 | Tumble / air dash | any time after startup | Slash | K-style step 1 |
 | Slash | after active frames | Block | Butterfly, K-style step 2 |
 | Block | after min block time | Tumble / air dash | K-style step 3 |
@@ -39,8 +39,9 @@ Each window is a number in one data file, tunable without touching logic.
   - [ ] Slash→block loop has a higher slash rate than mashing slash
   - [ ] You're blocking for part of each cycle
 
-## Dash-jump · done (M1 first version), retune in item 3
-Jump during a dash keeps full dash speed.
+## Tumble-jump · item 3
+Press jump during a tumble: it fires the instant the tumble ends and, holding
+the direction, keeps ~9.5 m/s. There's no jump cancel; only a slash ends a tumble early.
 
 ## Switch cancel (part of item 12)
 Shoot → switch weapon → instantly ready. Shoot → switch to sword → slash

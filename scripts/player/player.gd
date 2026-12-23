@@ -34,6 +34,8 @@ enum WallFlip { SIDE, BACK, POP, BOUNCE }
 @export var stop_decel := 30.0
 ## How fast speed above the current cap bleeds off on the ground (after dashes).
 @export var overspeed_decel := 71.0
+## Hard cap on horizontal speed, everywhere (reference: 10 m/s).
+@export var max_horizontal_speed := 10.0
 
 @export_group("Air")
 @export var gravity := 25.0
@@ -99,16 +101,15 @@ enum WallFlip { SIDE, BACK, POP, BOUNCE }
 @export var wall_bounce_push := 3.0
 @export var wall_bounce_up := 14.0
 
-@export_group("Dash")
-@export var dash_speed := 19.0
-@export var dash_duration := 0.22
+@export_group("Dash (tumble)")
+## Reference: 10 m/s with a sword out (9 with a gun, once weapons exist).
+@export var dash_speed := 10.0
+## How long a tumble lasts (≈ 5 m). You can't steer or jump during it; a jump
+## pressed during it is buffered and fires as it ends (keeping its speed).
+@export var dash_duration := 0.5
 ## Extra wait after a dash ends before the next one. 0 = original rule
 ## (a new dash may start as soon as the previous one ends).
 @export var dash_cooldown := 0.0
-## Speed kept when a dash ends normally (not cancelled).
-@export var dash_exit_speed := 11.0
-## Earliest time into a dash that a jump may cancel it (keeps dash speed).
-@export var dash_jump_cancel_time := 0.08
 
 var state: State = State.AIR
 var state_time := 0.0
@@ -175,7 +176,9 @@ func _physics_process(delta: float) -> void:
 		State.WALL_WALK: _state_wall_walk(delta)
 		State.DASH: _state_dash(delta)
 
-	var intended := Vector3(velocity.x, 0.0, velocity.z)
+	var intended := Vector3(velocity.x, 0.0, velocity.z).limit_length(max_horizontal_speed)
+	velocity.x = intended.x
+	velocity.z = intended.z
 	move_and_slide()
 	if state == State.GROUND:
 		# On the ground, walls block your position but not your running speed
@@ -304,26 +307,14 @@ func _state_wall_walk(_delta: float) -> void:
 
 
 func _state_dash(delta: float) -> void:
+	# Fixed speed, no steering, no friction. Vertical speed was zeroed when the
+	# dash started (see _try_dash); gravity then applies normally, so unlimited
+	# air dashes never hover.
 	velocity.x = _dash_dir.x * dash_speed
 	velocity.z = _dash_dir.z * dash_speed
-	# Dashes zero vertical speed when they start (see _try_dash), then gravity
-	# applies normally. Air dashes are unlimited, so they must not hold altitude.
 	velocity.y = maxf(velocity.y - gravity * delta, -max_fall_speed)
-
-	if _buffered("jump") and state_time >= dash_jump_cancel_time:
-		if is_on_floor():
-			# Dash-jump cancel: keeps full dash speed. Core speed tech.
-			velocity.y = jump_velocity
-			_consume("jump")
-			_set_state(State.AIR)
-			return
-		if _try_wall_bounce():
-			return
-
 	if state_time >= dash_duration:
-		var hv := Vector3(velocity.x, 0.0, velocity.z).limit_length(dash_exit_speed)
-		velocity.x = hv.x
-		velocity.z = hv.z
+		# Speed is kept: it bleeds off on the ground, carries on in the air.
 		_set_state(State.GROUND if is_on_floor() else State.AIR)
 
 

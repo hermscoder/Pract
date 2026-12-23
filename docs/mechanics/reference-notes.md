@@ -34,6 +34,12 @@ cancels being instant, not from running.
 - Sets velocity to **10 m/s** with a sword out (9 m/s with a gun) in that
   direction. Distance comes mostly from the tumble *animation's* root motion.
 - No ground friction while tumbling. Ends when the tumble animation finishes.
+- The tumble animation is flagged as *not* moving the body, so velocity alone
+  moves you. The duration isn't in the repo; `TUMBLE_DELAY_TIME = 0.5 s` hints at
+  it. Pract uses 0.5 s (≈ 5 m).
+- **No jumping and no movement input during a tumble.** A jump pressed during it
+  stays queued (0.3 s) and fires when it ends.
+- Horizontal speed is capped at **10 m/s** at all times (ground and air).
 - Can't start while: already tumbling, guarding, slashing, wall running.
 - **No ground check:** tumbles work in the air too.
 

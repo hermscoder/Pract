@@ -31,7 +31,7 @@ Matches the reference model (see reference-notes.md), all values tunable in `pla
   - [x] Running jump = keep + redirect, standing jump straight up, air nudge only
   - [x] Playtested: feels fine (2026-12-23)
 
-## Item 2: Input timing · `needs playtest`
+## Item 2: Input timing · `done`
 - Physics at **120 Hz** (8 ms ticks). Rendering is interpolated, so the camera stays smooth.
 - Presses (jump, dash, double-tap) are read as **input events** the moment they
   happen, not polled once per tick. Two taps inside one tick still count.
@@ -45,7 +45,7 @@ Matches the reference model (see reference-notes.md), all values tunable in `pla
   - [x] Double-tap inside a single tick still dashes; taps 0.3 s apart don't (automated)
   - [x] Jump pressed ~0.2 s before landing jumps on landing (automated)
   - [x] Dash pressed during a dash chains into the next one (automated)
-  - [ ] By hand: double-tapping fast always dashes, and nothing fires by accident
+  - [x] Playtested: all good (2026-12-23)
 
 ## Reference check (see reference-notes.md)
 - Reference ground accel is ~0.09 s to full speed, not literally instant. The

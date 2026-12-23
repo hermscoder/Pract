@@ -7,16 +7,23 @@ Camera-relative WASD. The character always faces the aim direction (strafe-style
 - Space. Fixed height (~2.2 m), 0.1 s coyote time, buffered.
 - No double jump. Extra air mobility comes from dashes and walls.
 
-## Item 3: Tumble (ground dash) · `todo`
-The core dodge. Double-tap a direction (or Shift + direction).
-- Short, fast, **committed** burst: ~4–5 m in ~0.2 s, then a short recovery.
-- Recovery is where techs live: during recovery you can't dash again *unless*
-  you cancel it (slash → see K-style). Jump can cancel the dash after 0.08 s (dash-jump).
-- Any of 8 directions (W/A/S/D and diagonals via Shift).
+## Item 3: Tumble (dash) · `needs playtest`
+Double-tap a direction, or Shift + direction. Matches the reference:
+- **10 m/s for 0.5 s (≈ 5 m)**. Moved by velocity only (the reference's tumble
+  animation doesn't move the body). 9 m/s with a gun, once weapons exist.
+- **Committed**: no steering, no friction, and **no jumping** during it.
+- **Tumble-jump**: a jump pressed during the tumble is buffered (0.3 s) and fires
+  the instant it ends. Holding the direction keeps ~95 % of the speed (9.5 m/s).
+  This replaces the earlier "dash-jump cancel", which the reference doesn't have.
+- After a tumble the speed is kept: it bleeds back to run speed on the ground and
+  carries on in the air.
+- Horizontal speed is capped at **10 m/s everywhere** (reference).
+- The *only* way to end a tumble early will be a **slash** (K-style, item 9).
 - Acceptance:
-  - [ ] Tumble distance and duration match the table in `player.gd`
-  - [ ] Without a cancel, a second tumble is impossible until recovery ends
-  - [ ] Dash-jump keeps tumble speed
+  - [x] 10 m/s, ≈ 5 m, no steering, jump doesn't cancel it (automated)
+  - [x] Buffered jump fires as it ends and keeps ~9.5 m/s (automated)
+  - [x] A dash pressed near the end chains into the next one (automated)
+  - [ ] By hand: feels snappy and committed; 0.5 s isn't too long
 
 ## Air dash · decided: unlimited, like the original
 - Same input in the air. **No air-dash counter**: a new dash may start as soon as
@@ -24,7 +31,7 @@ The core dodge. Double-tap a direction (or Shift + direction).
 - Each dash zeroes vertical speed when it starts; gravity then applies normally.
   No hovering, so chaining dashes slows your fall but isn't flight.
 - Slash → block cancels (K-style) make the chain faster and tighter than plain dashing.
-- Item 3 sets the real dash duration. It's the main limit on how often you can dash.
+- The tumble's 0.5 s duration is what limits how often you can dash.
 
 All wall moves follow the reference: **you press Space to start them**
 (touching a wall alone does nothing), and **they end in a jump-off**. After any

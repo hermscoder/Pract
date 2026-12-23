@@ -24,8 +24,8 @@ playtest always.
 | # | Item | File | Status |
 |---|---|---|---|
 | 1 | Crisp ground movement + jump + air control (reference model) | 01 | done |
-| 2 | Input timing: 120 Hz, event-driven + buffered inputs, reliable double-tap | 01 | needs playtest |
-| 3 | Tumble rework: short, snappy, committed dodge with exact timing | 02 | todo |
+| 2 | Input timing: 120 Hz, event-driven + buffered inputs, reliable double-tap | 01 | done |
+| 3 | Tumble: 10 m/s for 0.5 s, committed, tumble-jump via buffer | 02 | needs playtest |
 | 4 | Wall walk (run straight up a wall you face) + wall flip off the top | 02 | done |
 | 5 | Wall run (Space at ~45°, body tilt, automatic flip-off) | 02 | done |
 | 6 | Wall jump (bounce off a wall mid-air) / chimney chains | 02 | done |
