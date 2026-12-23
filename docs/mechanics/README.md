@@ -32,8 +32,8 @@ playtest always.
 | 6 | Wall jump (bounce off a wall mid-air) / chimney chains | 02 | done |
 | 7 | Cancel system core (`scripts/player/moves.gd`: timings + cancel table) | 04 | done (automated) |
 | 8 | Slash combo, jump slash, guard (+ training dummies) | 03 | needs playtest |
-| 9 | **K-style** (dash → slash → block → dash, ground and air) | 04 | todo |
-| 10 | Butterfly (slash ↔ block loop) | 04 | todo |
+| 9 | **K-style** (tumble → slash → guard → tumble, ground and air) | 04 | needs playtest |
+| 10 | Butterfly (slash → guard loop) | 04 | needs playtest |
 | 11 | Charged slash + air slam | 03 | todo |
 | 12 | Gun + quick switch + switch cancel | 03/04 | todo |
 

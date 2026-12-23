@@ -21,25 +21,35 @@ asks `Moves.can_cancel(from, into, t)`; change a row to change a tech.
 | shot, reload | any time | weapon switch | switch cancel (ref) |
 | shot, reload, switch | any time | tumble/roll | guns don't lock movement (ref) |
 
-## Item 9: K-style · `todo`
-**Sequence:** tumble → slash → block → tumble (new direction) → slash → block → …
-- Works on the **ground and in the air**. In the air it's how you dash
-  left *then* right in the same jump, as many times as your execution allows.
-- Fast, zigzagging movement that's hard to hit. Requires rhythm and timing.
-- Balance knobs: each cycle in the air costs a little altitude; block→dash window size.
-- Acceptance:
-  - [ ] On the ground: 5+ chained tumbles in alternating directions with no forced pause
-  - [ ] In one jump: dash left → slash → block → dash right works
-  - [ ] Mistimed inputs drop the chain (it's a skill, not automatic)
-  - [ ] Automated test performs the sequence via simulated inputs
+## Item 9: K-style · `needs playtest`
+**Ground:** tumble → **LMB** (the slash ends the tumble) → **RMB within 0.1 s**
+while still holding LMB (guard cancels the slash before it hits) → release →
+tumble in a new direction → …
+- Measured in the automated test: **~0.31 s per cycle** vs 0.5 s for a plain
+  tumble, zigzagging left/right.
+- A dash pressed during the guard is buffered (0.2 s) and fires as the guard ends.
 
-## Item 10: Butterfly · `todo`
-**Sequence:** slash → block → slash → block …
-- Block cancels slash recovery, so you attack faster than a plain combo and stay
-  guarded between swings.
+**Air:** tumble → **LMB** (a *jump slash* ends the tumble; no freeze, 0.8 s
+cooldown) → **RMB together with LMB**, or **E** → release → tumble again. This is
+how you go left then right (then left…) in one jump.
 - Acceptance:
-  - [ ] Slash→block loop has a higher slash rate than mashing slash
-  - [ ] You're blocking for part of each cycle
+  - [x] 6 chained ground cycles, alternating directions, faster than tumbles (automated)
+  - [x] One jump: left → jump slash → guard → right (automated)
+  - [x] A mistimed guard drops the chain (automated)
+  - [ ] By hand: the rhythm feels learnable
+
+## Item 10: Butterfly · `needs playtest`
+**Sequence:** LMB → **RMB at 0.10–0.15 s** while holding LMB (the hit has landed)
+→ release → LMB → …
+- Pract change: the reference's guard window (0.1 s) ended exactly when the hit
+  lands, so a guard always cancelled the hit. Pract extends it to 0.15 s:
+  **guard early = K-style cancel, no damage; guard late = butterfly, damage + guard.**
+- Measured: 4 hits in **0.97 s** vs **1.20 s** for the plain combo, guarding
+  after every hit.
+- Acceptance:
+  - [x] Every butterfly slash hits, with a guard after each (automated)
+  - [x] Faster than the plain combo (automated)
+  - [ ] By hand: the 0.10–0.15 s timing feels fair
 
 ## Tumble-jump · item 3
 Press jump during a tumble: it fires the instant the tumble ends and, holding

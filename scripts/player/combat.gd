@@ -21,7 +21,10 @@ var slot := 0
 var charged_until := -INF
 
 var _held := {"attack": false, "secondary": false, "guard": false}
+## Buffered presses (cleared when used).
 var _pressed_at := {"attack": -INF, "secondary": -INF, "guard": -INF}
+## When each button last went down (never cleared; for "pressed together").
+var _down_at := {"attack": -INF, "secondary": -INF, "guard": -INF}
 ## Buttons pressed since the last tick.
 var _fresh := {}
 var _first_slash_at := -INF
@@ -76,6 +79,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var down := event.is_pressed()
 			if down and not _held[a]:
 				_pressed_at[a] = player.now()
+				_down_at[a] = player.now()
 				_fresh[a] = true
 			_held[a] = down
 
@@ -179,7 +183,7 @@ func _try_guard() -> void:
 	var by_key: bool = _fresh.has("guard")
 	var both: bool = _held["attack"] and _held["secondary"] \
 		and (_fresh.has("attack") or _fresh.has("secondary"))
-	var together := absf(_pressed_at["attack"] - _pressed_at["secondary"]) <= Moves.GUARD_TOGETHER_WINDOW
+	var together := absf(_down_at["attack"] - _down_at["secondary"]) <= Moves.GUARD_TOGETHER_WINDOW
 	if not by_key and not both:
 		return
 

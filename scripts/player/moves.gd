@@ -50,7 +50,10 @@ const CANCELS := [
 	[&"dash", &"slash", 0.0, INF, "K-style 1: a slash ends a tumble (ref)"],
 	[&"dash", &"jump_slash", 0.0, INF, "Air K-style: a jump slash ends an air tumble (ref)"],
 	[&"dash", &"uppercut", 0.0, INF, "Uppercut out of a tumble (ref)"],
-	[&"slash1", &"guard", 0.0, 0.10, "K-style 2 / butterfly: guard within 0.1 s of the first slash (ref)"],
+	# Ref: guard only within 0.1 s, before the hit at 0.10 s, so a guard always
+	# cancelled the hit. Pract extends it to 0.15 s: guard before 0.10 s = pure
+	# cancel (K-style, no damage); 0.10–0.15 s = hit lands, then guard (butterfly).
+	[&"slash1", &"guard", 0.0, 0.15, "K-style 2 (early) / butterfly (late)"],
 	[&"uppercut", &"guard", 0.0, 0.10, "Guard within 0.1 s of an uppercut (ref)"],
 	[&"jump_slash", &"guard", 0.0, INF, "Air K-style: guard ends a jump slash (ref)"],
 	[&"guard_end", &"dash", 0.08, INF, "K-style 3: tumble once guard has ended"],

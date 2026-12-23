@@ -13,6 +13,8 @@ func _run() -> void:
 
 	await _item7_cancel_table()
 	await _item8_slash_and_guard()
+	await _item9_k_style()
+	await _item10_butterfly()
 	finish()
 
 
@@ -21,7 +23,8 @@ func _run() -> void:
 func _item7_cancel_table() -> void:
 	_check(Moves.can_cancel(&"dash", &"slash", 0.3), "table: a slash may end a tumble")
 	_check(Moves.can_cancel(&"slash1", &"guard", 0.05), "table: guard within 0.1 s of the first slash")
-	_check(not Moves.can_cancel(&"slash1", &"guard", 0.15), "table: no guard 0.15 s into the first slash")
+	_check(Moves.can_cancel(&"slash1", &"guard", 0.13), "table: butterfly guard 0.13 s into the first slash")
+	_check(not Moves.can_cancel(&"slash1", &"guard", 0.2), "table: no guard 0.2 s into the first slash")
 	_check(not Moves.can_cancel(&"slash2", &"guard", 0.05), "table: no guard from later combo hits")
 	_check(Moves.can_cancel(&"guard_end", &"dash", 0.1), "table: tumble once guard has ended")
 
@@ -126,6 +129,128 @@ func _item8_slash_and_guard() -> void:
 	_check(player.combat.action == &"jump_slash" and player.velocity.y < vy1,
 		"airborne slash = jump slash, gravity still applies (action %s)" % player.combat.action)
 	await _wait_for_state(Player.State.GROUND, 2.0)
+	await _wait_combat_idle(1.0)
+
+
+# --- Item 9: K-style ---------------------------------------------------------
+
+## One K-style step: tumble toward `dir`, slash after `slash_after` s, RMB 0.04 s
+## later (holding LMB), release. Returns true if the tumble, slash and guard all happened.
+func _k_step(dir: String, slash_after := 0.1) -> bool:
+	Input.action_press(dir)
+	await _tap("dash")
+	await _secs(0.02)
+	Input.action_release(dir)
+	var dashed := player.state == Player.State.DASH
+	await _secs(slash_after)
+	_send("attack", true)
+	await _secs(0.02)
+	var slashed := player.state != Player.State.DASH and player.combat.action != &""
+	await _secs(0.02)
+	_send("secondary", true)
+	await _secs(0.02)
+	var guarded := player.combat.action == &"guard"
+	_send("secondary", false)
+	_send("attack", false)
+	return dashed and slashed and guarded
+
+
+func _item9_k_style() -> void:
+	# Ground: 6 alternating tumbles, each cancelled by slash → guard.
+	await _reset(Vector3(0, 0.1, -30))
+	var start := player.now()
+	var ok := true
+	var xs: Array[float] = []
+	for i in 6:
+		ok = ok and await _k_step("move_left" if i % 2 == 0 else "move_right")
+		xs.append(player.global_position.x)
+		await _secs(0.1)  # guard_end (0.08 s); the next dash press is buffered anyway
+	var per_cycle := (player.now() - start) / 6.0
+	_check(ok, "ground K-style: 6 tumble → slash → guard cycles all chain")
+	_check(per_cycle < player.dash_duration,
+		"K-style cycles (%.2f s) are faster than plain tumbles (%.2f s)" % [per_cycle, player.dash_duration])
+	_check(xs[0] < xs[1] and xs[1] > xs[2], "it zigzags left/right (x: %s)" % [xs])
+	await _wait_combat_idle(1.0)
+
+	# Air: in ONE jump, tumble left → jump slash → guard → tumble right.
+	await _reset(Vector3(0, 0.1, -30))
+	await _tap("jump")
+	await _secs(0.04)
+	Input.action_press("move_left")
+	await _tap("dash")
+	await _secs(0.02)
+	Input.action_release("move_left")
+	await _secs(0.08)
+	_send("attack", true)
+	await _secs(0.02)
+	var air_slash := player.combat.action == &"jump_slash"
+	_send("secondary", true)  # pressed together-ish with LMB → guard
+	await _secs(0.02)
+	var air_guard := player.combat.action == &"guard"
+	_send("secondary", false)
+	_send("attack", false)
+	Input.action_press("move_right")
+	await _tap("dash")
+	await _secs(0.15)
+	Input.action_release("move_right")
+	_check(air_slash and air_guard and player.state == Player.State.DASH and player.velocity.x > 8.0
+		and not player.is_on_floor(),
+		"air K-style: left → jump slash → guard → right in one jump (slash %s, guard %s, state %s)"
+		% [air_slash, air_guard, _state()])
+	await _wait_for_state(Player.State.GROUND, 2.0)
+	await _wait_combat_idle(1.0)
+
+	# Mistimed: RMB too late (0.25 s) → no guard → the next tumble waits.
+	await _reset(Vector3(0, 0.1, -30))
+	Input.action_press("move_left")
+	await _tap("dash")
+	await _secs(0.02)
+	Input.action_release("move_left")
+	await _secs(0.1)
+	await _tap("attack")
+	await _secs(0.25)
+	await _tap("secondary")
+	Input.action_press("move_right")
+	await _tap("dash")
+	await _secs(0.03)
+	Input.action_release("move_right")
+	_check(player.state != Player.State.DASH, "mistimed K-style drops the chain (state %s, action %s)"
+		% [_state(), player.combat.action])
+	await _wait_combat_idle(1.5)
+
+
+# --- Item 10: butterfly --------------------------------------------------------
+
+func _item10_butterfly() -> void:
+	# Plain combo: time to land 4 hits.
+	await _reset()
+	var t0 := player.now()
+	for i in 4:
+		await _tap("attack")
+		var h := dummy.hits_taken
+		while dummy.hits_taken == h and player.now() - t0 < 3.0:
+			await physics_frame
+	var combo_time := player.now() - t0
+
+	# Butterfly: slash → (hit lands) → guard at ~0.12 s → release → repeat.
+	await _reset()
+	t0 = player.now()
+	var guards := 0
+	for i in 4:
+		_send("attack", true)
+		await _secs(0.12)
+		_send("secondary", true)
+		await _secs(0.02)
+		if player.combat.action == &"guard":
+			guards += 1
+		_send("secondary", false)
+		_send("attack", false)
+		await _secs(0.09)  # guard_end
+	var fly_time := player.now() - t0
+	_check(dummy.hits_taken == 4 and guards == 4,
+		"butterfly: 4 slashes all hit, guarding after each (hits %d, guards %d)" % [dummy.hits_taken, guards])
+	_check(fly_time < combo_time,
+		"butterfly lands 4 hits faster than the plain combo (%.2f s vs %.2f s)" % [fly_time, combo_time])
 	await _wait_combat_idle(1.0)
 
 
