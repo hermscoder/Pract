@@ -32,7 +32,7 @@ wall jump-off you **can't dash until you land** (a slash will break this rule on
 slashes exist). Values are in `player.gd` → groups "Wall run", "Wall walk",
 "Wall common", "Wall bounce". Poses and flips are in `player_visual.gd`.
 
-## Item 4: Wall walk (straight up a wall) · `needs playtest`
+## Item 4: Wall walk (straight up a wall) · `done`
 - Start: **on the ground**, running at a wall (≥ 80 % run speed), facing it
   within **15°**, wall within 1.2 m, press **Space**.
 - You run up at 3 m/s with no gravity. The body leans back, feet on the wall.
@@ -45,9 +45,9 @@ slashes exist). Values are in `player.gd` → groups "Wall run", "Wall walk",
   - [x] Running straight at a wall + Space starts a wall walk (automated)
   - [x] Letting go → backflip up and away (automated)
   - [x] Holding W pops you onto a 3 m ledge (automated)
-  - [ ] Feels right by hand, including how forgiving the 15° is
+  - [x] Playtested: looks great (2026-12-23)
 
-## Item 5: Wall run (along a wall) · `needs playtest`
+## Item 5: Wall run (along a wall) · `done`
 - Start: run at a wall at roughly **45°** holding W (anything 20°–60° counts),
   wall within 1 m to your side, ≥ 60 % run speed along it, at least 3 m of wall
   ahead, press **Space**. Also works in the air while not falling.
@@ -61,9 +61,9 @@ slashes exist). Values are in `player.gd` → groups "Wall run", "Wall walk",
   - [x] Space at ~35° starts it; it runs along the wall (automated)
   - [x] It ends with a jump-off away from the wall (automated)
   - [x] Bumping a wall mid-air without Space doesn't wall-run (automated)
-  - [ ] Tilt and flip look right; entry window (20°–60°) feels fair
+  - [x] Playtested: looks great (2026-12-23)
 
-## Item 6: Wall jump (bounce) · `needs playtest`
+## Item 6: Wall jump (bounce) · `done`
 - Press Space within **0.2 s** of touching a wall in the air, > 0.3 m above the
   floor, at most once per 0.5 s.
 - Keeps your speed along the wall × 1.1, adds 3 m/s off the wall, sets vertical
@@ -71,7 +71,7 @@ slashes exist). Values are in `player.gd` → groups "Wall run", "Wall walk",
 - Chimney: alternate bounces between two facing walls to climb.
 - Acceptance:
   - [x] Bounce goes up and away (automated)
-  - [ ] You can climb the test chimney by hand
+  - [x] Playtested (2026-12-23)
 
 ## Later (post-M2)
 - Knockdown + get-up / recovery roll (when hit by a launcher)
