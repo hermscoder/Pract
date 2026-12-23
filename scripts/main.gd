@@ -1,0 +1,96 @@
+extends Node3D
+## M1 sandbox entry point: builds the world, the player, the camera and a
+## debug HUD.
+
+const SPAWN := Vector3(0, 1, 0)
+
+var player: Player
+var rig: CameraRig
+var _hud: Label
+var _top_speed := 0.0
+
+
+func _ready() -> void:
+	_build_environment()
+	add_child(TestArena.new())
+
+	player = Player.new()
+	player.name = "Player"
+	add_child(player)
+	player.teleport(SPAWN)
+
+	rig = CameraRig.new()
+	rig.target = player
+	add_child(rig)
+	player.camera_rig = rig
+
+	_build_hud()
+
+
+func _physics_process(_delta: float) -> void:
+	if Input.is_action_just_pressed("respawn") or player.global_position.y < -30.0:
+		player.teleport(SPAWN)
+		_top_speed = 0.0
+	_top_speed = maxf(_top_speed, player.horizontal_speed())
+
+
+func _process(_delta: float) -> void:
+	if Input.is_action_just_pressed("toggle_debug"):
+		_hud.visible = not _hud.visible
+	if _hud.visible:
+		_hud.text = "FPS %d\nstate  %s\nspeed  %.1f m/s\ntop    %.1f m/s\n\n%s" % [
+			Engine.get_frames_per_second(),
+			Player.State.keys()[player.state],
+			player.horizontal_speed(),
+			_top_speed,
+			"WASD move | Space jump | Shift / double-tap dash\n"
+			+ "Jump into a wall: wall-run (along) or climb (facing)\n"
+			+ "Space on a wall: wall-jump | Dash then Space: dash-jump\n"
+			+ "R respawn | F3 toggle HUD | Esc free mouse",
+		]
+
+
+func _build_environment() -> void:
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.32, 0.5, 0.8)
+	sky_mat.sky_horizon_color = Color(0.75, 0.8, 0.88)
+	sky_mat.ground_horizon_color = Color(0.75, 0.8, 0.88)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.ssao_enabled = true
+
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	add_child(world_env)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation = Vector3(deg_to_rad(-55), deg_to_rad(35), 0)
+	sun.shadow_enabled = true
+	sun.light_energy = 1.1
+	add_child(sun)
+
+
+func _build_hud() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	_hud = Label.new()
+	_hud.position = Vector2(16, 12)
+	_hud.add_theme_font_size_override("font_size", 16)
+	_hud.add_theme_color_override("font_outline_color", Color.BLACK)
+	_hud.add_theme_constant_override("outline_size", 4)
+	layer.add_child(_hud)
+
+	# Crosshair.
+	var cross := Label.new()
+	cross.text = "+"
+	cross.add_theme_font_size_override("font_size", 22)
+	cross.set_anchors_preset(Control.PRESET_CENTER)
+	cross.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cross.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	layer.add_child(cross)

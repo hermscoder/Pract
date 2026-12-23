@@ -1,0 +1,47 @@
+# Pract: Design Doc
+
+## Pitch
+A third-person arena action game where **practice beats level**. A level 1 player
+with good hands beats a level 99 player. Fast movement, sword and gun combat,
+and deliberate animation-cancel tech. Inspired by the *mechanics* of classic
+skill-based duel games; everything else (name, world, characters, art) is our own.
+
+## Pillars
+1. **Skill only.** Progression is cosmetic. No stat upgrades, ever.
+2. **Movement is a weapon.** Being hard to hit is a learnable skill.
+3. **Designed tech, not bugs.** Every cancel and combo is an explicit rule with
+   timing values, so the skill ceiling is high *and* balanceable.
+4. **Fair netcode.** The server has the final say, with client prediction and
+   lag compensation. Hits must feel honest.
+
+## Scope: v1 = M4
+| Milestone | Content | Status |
+|---|---|---|
+| M1 | Movement sandbox (offline): run, jump, wall run, wall climb, wall jump, dash, dash-jump | **in progress** |
+| M2 | Combat vs dummy: sword (slash, block, charged slash), one gun, cancel system | |
+| M3 | 1v1 online: server authority, prediction, lag compensation | |
+| M4 | One arena, deathmatch, basic lobby → **v1 / Steam demo** | |
+
+Nothing after M4 gets built until M4 ships.
+
+## Movement (M1). Values live in `scripts/player/player.gd`
+| Move | Input | Rule |
+|---|---|---|
+| Run | WASD | 9 m/s, camera-relative; the character always faces aim |
+| Jump | Space | 10 m/s up, 0.1 s coyote time, 0.12 s input buffer |
+| Air control | WASD in air | Can only *add* speed up to run speed along input (air-strafe), capped at 22 m/s |
+| Dash | Shift + dir, or double-tap dir | 19 m/s for 0.22 s, 0.4 s cooldown, 1 air dash (refreshed on landing or wall jump) |
+| Dash-jump | Space during dash (≥ 0.08 s) | Cancels the dash and **keeps full dash speed** (core speed tech) |
+| Wall run | Airborne, touch wall, input along it | 11 m/s along the wall for 0.9 s, low gravity, follows the wall's angle |
+| Wall climb | Airborne, input into wall | Run up the wall for 0.45 s |
+| Wall jump | Space while touching a wall | Push off + up; can't re-grab the same wall until you land |
+
+## Combat (M2): draft
+- Sword: light slash chain, block, charged slash (launches enemies)
+- Cancel rules: slash recovery → block or dash cancel; gun recoil → sword slash cancel
+- Each move gets timing data: startup / active / recovery / cancel window
+
+## Art direction
+Stylized low-poly, bright readable silhouettes. Placeholder greybox until M4.
+Sources: free (CC0) character packs and animation libraries, plus code-generated
+props and shaders.
