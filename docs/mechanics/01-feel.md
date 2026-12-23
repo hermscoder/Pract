@@ -15,7 +15,7 @@
 | Double-tap window | ~0.2 s, never fires by accident, never misses | 0.22 s, untested by hand |
 | Camera | No smoothing on aim. Follows the body exactly | ✓ |
 
-## Item 1: Crisp ground movement · `needs playtest`
+## Item 1: Crisp ground movement · `done`
 Matches the reference model (see reference-notes.md), all values tunable in `player.gd`:
 - Forward (within 10° of facing): **6.3 m/s**. Strafe and backpedal: **4.5 m/s**.
 - Accel 70 m/s² (full speed in ~0.09 s), stop 30 m/s² (~0.2 s), extra speed
@@ -29,7 +29,7 @@ Matches the reference model (see reference-notes.md), all values tunable in `pla
   - [x] Strafe and backpedal capped at 4.5 m/s
   - [x] Back → forward reversal within 0.2 s
   - [x] Running jump = keep + redirect, standing jump straight up, air nudge only
-  - [ ] **You** confirm it feels crisp. If not, the first knobs are `ground_accel` and `stop_decel`
+  - [x] Playtested: feels fine (2026-12-23)
 
 ## Item 2: Input timing · `todo`
 - Physics at 120 Hz. Rendering is interpolated, so the camera stays smooth.

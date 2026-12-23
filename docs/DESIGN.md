@@ -34,9 +34,9 @@ Full catalogue and work order: [mechanics/](mechanics/README.md). Values live in
 | Air control | WASD in air | 5 % nudge below run speed only: committed arcs |
 | Dash | Shift + dir, or double-tap dir | 19 m/s for 0.22 s (retuned in item 3). Unlimited air dashes; each zeroes vertical speed, then gravity applies |
 | Dash-jump | Space during dash (≥ 0.08 s) | Cancels the dash and **keeps full dash speed** (core speed tech) |
-| Wall run | Airborne, touch wall, input along it | 11 m/s along the wall for 0.9 s, low gravity, follows the wall's angle |
-| Wall climb | Airborne, input into wall | Run up the wall for 0.45 s |
-| Wall jump | Space while touching a wall | Push off + up; can't re-grab the same wall until you land |
+| Wall run | Run at a wall ~45° + Space | 7 m/s along the wall, body tilted, ends in an automatic flip-off (+7 away, +13 up) |
+| Wall walk | Run straight at a wall + Space | Run up 3 m/s for ≤ 0.95 s, then backflip, or pop onto the ledge holding W |
+| Wall jump | Space ≤ 0.2 s after touching a wall mid-air | Keep speed along the wall ×1.1, +3 off it, 14 up. No dash until landing after any wall jump |
 
 ## Combat (M2): draft
 - Sword: light slash chain, block, charged slash (launches enemies)

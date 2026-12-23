@@ -34,6 +34,10 @@ func _ready() -> void:
 	_box(Vector3(30, 5, -20), Vector3(8, 10, 0.6), accent)
 	_box(Vector3(30, 4, -14), Vector3(6, 0.5, 4), warm)
 
+	# 3b) Wall-walk ledges: run straight at them, Space, hold W to pop on top.
+	_box(Vector3(38, 1.5, -5), Vector3(6, 3, 4), warm)
+	_box(Vector3(38, 2.5, 5), Vector3(6, 5, 4), warm)
+
 	# 4) Platform stairs: gaps that need a dash-jump to clear.
 	for i in 6:
 		_box(Vector3(-35 + i * 7, 1 + i * 1.2, 25), Vector3(3, 0.5, 3), warm)

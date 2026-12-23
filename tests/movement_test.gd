@@ -117,42 +117,88 @@ func _run() -> void:
 		"air dash falls under gravity, no hovering (vy %.2f)" % player.velocity.y)
 	await _frames(90)
 
-	# Wall run: airborne next to the first lane wall (x = -20), moving along it.
-	player.teleport(Vector3(-19.0, 3.0, -6.0))
-	player.velocity = Vector3(-3.0, 2.0, -5.0)  # like arriving from a jump toward the wall
-	Input.action_press("move_left")
-	Input.action_press("move_forward")
-	var saw_wall_run := false
-	for i in 30:
-		await physics_frame
-		saw_wall_run = saw_wall_run or player.state == Player.State.WALL_RUN
-		if saw_wall_run:
-			break
-	_check(saw_wall_run, "wall run starts")
-	await _frames(10)
-	_check(player.state == Player.State.WALL_RUN and player.velocity.z < -10.0, "wall run moves along wall")
+	# --- Walls (reference rules: you press Space to start, they end in a jump-off) ---
 
-	# Wall jump off it
+	# Side wall run: on the ground beside the lane wall (face at x = -19.7),
+	# turned 35° toward it, running along it (-Z), then Space.
+	player.rotation.y = deg_to_rad(35.0)
+	player.teleport(Vector3(-19.0, 0.05, -6.0))
+	await _frames(10)
+	Input.action_press("move_forward")
+	await _frames(10)
+	await _tap("jump")
+	await _frames(3)
+	_check(player.state == Player.State.WALL_RUN, "wall run starts with Space at ~35° (state %s)" % _state())
+	await _frames(20)
+	_check(player.state == Player.State.WALL_RUN and player.velocity.z < -6.0 and absf(player.velocity.x) < 1.5,
+		"wall run moves along the wall (vel %s)" % player.velocity)
+	var off := await _wait_for_state(Player.State.AIR, 60)
+	_check(off and player.velocity.x > 5.0 and player.velocity.y > 10.0,
+		"wall run ends with an automatic jump-off away from the wall (vel %s)" % player.velocity)
+	await _tap("dash")
+	await _frames(2)
+	_check(player.state != Player.State.DASH, "no dash after a wall jump-off until landing")
+	Input.action_release("move_forward")
+	await _wait_for_state(Player.State.GROUND, 200)
+
+	# Bumping a wall mid-air does NOT start a wall run by itself.
+	player.teleport(Vector3(-19.0, 3.0, -6.0))
+	player.velocity = Vector3(-3.0, 2.0, -5.0)
+	await _frames(20)
+	_check(player.state == Player.State.AIR, "touching a wall in the air without Space doesn't wall-run")
+	await _wait_for_state(Player.State.GROUND, 200)
+
+	# Wall walk: run straight at the tall climb wall (face at z = -19.7), Space, let go → backflip.
+	player.rotation.y = 0.0
+	player.teleport(Vector3(30, 0.05, -18.6))
+	await _frames(10)
+	Input.action_press("move_forward")
+	await _frames(12)
+	await _tap("jump")
+	await _frames(3)
+	_check(player.state == Player.State.WALL_WALK and player.velocity.y > 2.0, "wall walk starts (state %s)" % _state())
+	Input.action_release("move_forward")
+	off = await _wait_for_state(Player.State.AIR, 80)
+	_check(off and player.velocity.z > 2.0 and player.velocity.y > 10.0,
+		"wall walk ends in a backflip away from the wall (vel %s)" % player.velocity)
+	await _wait_for_state(Player.State.GROUND, 200)
+
+	# Wall walk onto a 3 m ledge (front face at z = -3), holding W the whole time.
+	player.teleport(Vector3(38, 0.05, -1.2))
+	await _frames(10)
+	Input.action_press("move_forward")
+	await _frames(14)
+	await _tap("jump")
+	var landed := await _wait_for_state(Player.State.GROUND, 200, 10)
+	_check(landed and player.global_position.y > 2.9,
+		"wall walk + hold W pops you onto a 3 m ledge (y %.2f)" % player.global_position.y)
+	Input.action_release("move_forward")
+
+	# Wall bounce: Space just after touching a wall mid-air.
+	player.teleport(Vector3(30, 3.0, -18.8))
+	player.velocity = Vector3(0, 0, -5)
+	await _frames(8)
 	await _tap("jump")
 	await _frames(2)
-	_check(player.state == Player.State.AIR and player.velocity.x > 5.0 and player.velocity.y > 5.0, "wall jump pushes away")
-	Input.action_release("move_left")
-	Input.action_release("move_forward")
-
-	# Wall climb: face the climb wall at z = -20 (player looks -Z by default).
-	player.teleport(Vector3(30, 1, -18.5))
-	await _frames(20)
-	Input.action_press("move_forward")
-	await _tap("jump")
-	var saw_climb := false
-	for i in 30:
-		await physics_frame
-		saw_climb = saw_climb or player.state == Player.State.WALL_CLIMB
-	_check(saw_climb, "wall climb starts")
-	Input.action_release("move_forward")
+	_check(player.state == Player.State.AIR and player.velocity.y > 12.0 and player.velocity.z > 2.0,
+		"wall bounce: up and away (vel %s)" % player.velocity)
+	await _wait_for_state(Player.State.GROUND, 200)
 
 	print("\n%s (%d failure%s)" % ["PASS" if failures == 0 else "FAIL", failures, "" if failures == 1 else "s"])
 	quit(1 if failures else 0)
+
+
+func _state() -> String:
+	return Player.State.keys()[player.state]
+
+
+## Waits until the player is in `s` (after at least `min_frames`). Returns false on timeout.
+func _wait_for_state(s: Player.State, max_frames: int, min_frames := 0) -> bool:
+	for i in max_frames:
+		await physics_frame
+		if i >= min_frames and player.state == s:
+			return true
+	return false
 
 
 func _tap(action: String) -> void:

@@ -1,15 +1,17 @@
 class_name Player
 extends CharacterBody3D
-## Pract movement controller (M1).
+## Pract movement controller.
 ##
 ## Movement is a small explicit state machine. Every timing value is an
 ## @export so it can be tuned live in the editor's Inspector.
-## Design rule: tech (dash-jump, wall chains, air-strafing) is *intended*,
-## not accidental. If you want a tech to exist, give it a rule here.
+## Rules and numbers follow docs/mechanics/reference-notes.md.
 
 signal state_changed(new_state: State)
+## Emitted when leaving a wall with a jump, so the visual can flip.
+signal wall_flipped(kind: WallFlip)
 
-enum State { GROUND, AIR, WALL_RUN, WALL_CLIMB, DASH }
+enum State { GROUND, AIR, WALL_RUN, WALL_WALK, DASH }
+enum WallFlip { SIDE, BACK, POP, BOUNCE }
 
 @export_group("Run")
 ## Speed when moving within forward_cone_deg of where you face.
@@ -37,17 +39,57 @@ enum State { GROUND, AIR, WALL_RUN, WALL_CLIMB, DASH }
 @export var coyote_time := 0.1
 @export var jump_buffer_time := 0.12
 
-@export_group("Wall")
-@export var wall_run_speed := 11.0
-@export var wall_run_duration := 0.9
-@export var wall_run_lift := 3.5
-@export var wall_run_gravity_scale := 0.2
-@export var wall_climb_speed := 8.0
-@export var wall_climb_duration := 0.45
-@export var wall_jump_push := 9.0
-@export var wall_jump_up := 9.5
-## Input must point this much into the wall (dot product) to climb instead of run.
-@export var wall_climb_input_threshold := 0.8
+@export_group("Wall run (side)")
+## Facing must be turned this many degrees toward the wall (min..max). ~45° works.
+@export var wall_run_min_angle_deg := 20.0
+@export var wall_run_max_angle_deg := 60.0
+## Max distance from the body's center line to the wall.
+@export var wall_run_reach := 1.0
+## The wall must continue at least this far ahead.
+@export var wall_run_check_ahead := 3.0
+## Speed along the wall needed to start, as a fraction of run_speed.
+@export var wall_run_min_speed_ratio := 0.6
+@export var wall_run_speed := 7.0
+## Upward speed when starting a wall run from the ground.
+@export var wall_run_ground_hop := 3.5
+## Gravity while rising (fraction); zero once falling, so you run level.
+@export var wall_run_rise_gravity_scale := 0.1
+## Auto jump-off after this long.
+@export var wall_run_duration := 1.0
+@export var wall_run_off_side := 7.0
+@export var wall_run_off_up := 13.0
+
+@export_group("Wall walk (straight up)")
+## Facing must be within this angle of straight at the wall.
+@export var wall_walk_max_angle_deg := 15.0
+@export var wall_walk_reach := 1.2
+@export var wall_walk_min_speed_ratio := 0.8
+@export var wall_walk_speed := 3.0
+## Auto flip-off after this long.
+@export var wall_walk_duration := 0.95
+@export var wall_flip_up := 14.0
+## Backflip: speed away from the wall.
+@export var wall_flip_back := 3.0
+## Holding W at the top of a wall: speed onto the ledge.
+@export var wall_pop_forward := 2.0
+## Holding W before the top: tiny drift away (reference behaviour).
+@export var wall_pop_back := 0.5
+
+@export_group("Wall common")
+## A manual jump-off (Space) is allowed this long after starting.
+@export var wall_jump_min_time := 0.4
+## "Wall ended / blocked" checks start this long after starting.
+@export var wall_check_grace := 0.3
+
+@export_group("Wall bounce (air)")
+## Jump within this long of touching a wall in the air.
+@export var wall_bounce_window := 0.2
+@export var wall_bounce_cooldown := 0.5
+@export var wall_bounce_min_height := 0.3
+## Speed along the wall is kept and multiplied by this.
+@export var wall_bounce_keep := 1.1
+@export var wall_bounce_push := 3.0
+@export var wall_bounce_up := 14.0
 
 @export_group("Dash")
 @export var dash_speed := 19.0
@@ -66,17 +108,25 @@ var state_time := 0.0
 ## Node that exposes a `yaw: float` (the camera rig). The player faces camera yaw.
 var camera_rig: Node3D
 var wish_dir := Vector3.ZERO
+## Wall being run on / walked up / last jumped off (flat, points away from the wall).
+var wall_normal := Vector3.ZERO
+## Direction of travel along the wall during a wall run.
+var wall_run_dir := Vector3.ZERO
+## After jumping off a wall you can't dash until you land (reference rule;
+## a slash will clear it once slashes exist).
+var wall_jump_lock := false
 
 var _coyote := 0.0
 var _jump_buffer := 0.0
 var _dash_cooldown := 0.0
 var _dash_request := Vector3.ZERO
 var _dash_dir := Vector3.ZERO
-var _wall_normal := Vector3.ZERO
-var _wall_run_dir := Vector3.ZERO
-var _last_wall_normal := Vector3.ZERO
 var _clock := 0.0
 var _last_tap := {}
+var _wall_contact_time := -10.0
+var _wall_contact_normal := Vector3.ZERO
+var _last_bounce_time := -10.0
+var _visual: PlayerVisual
 
 const TAP_DIRS := {
 	"move_forward": Vector3(0, 0, -1),
@@ -87,7 +137,18 @@ const TAP_DIRS := {
 
 
 func _ready() -> void:
-	_build_placeholder_body()
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.4
+	shape.height = 1.8
+	var col := CollisionShape3D.new()
+	col.shape = shape
+	col.position.y = 0.9
+	add_child(col)
+
+	_visual = PlayerVisual.new()
+	_visual.player = self
+	add_child(_visual)
+
 	floor_snap_length = 0.3
 	floor_max_angle = deg_to_rad(46.0)
 
@@ -103,10 +164,17 @@ func _physics_process(delta: float) -> void:
 		State.GROUND: _state_ground(delta)
 		State.AIR: _state_air(delta)
 		State.WALL_RUN: _state_wall_run(delta)
-		State.WALL_CLIMB: _state_wall_climb(delta)
+		State.WALL_WALK: _state_wall_walk(delta)
 		State.DASH: _state_dash(delta)
 
+	var intended := Vector3(velocity.x, 0.0, velocity.z)
 	move_and_slide()
+	if state == State.GROUND:
+		# On the ground, walls block your position but not your running speed
+		# (as in the reference). Running into a wall keeps you "at speed", which
+		# is what wall walks and wall runs check for.
+		velocity.x = intended.x
+		velocity.z = intended.z
 	_after_move()
 
 
@@ -143,7 +211,7 @@ func _read_input(delta: float) -> void:
 
 	# Dash: Shift + direction, or double-tap a direction.
 	if Input.is_action_just_pressed("dash"):
-		_dash_request = wish_dir.normalized() if wish_dir != Vector3.ZERO else -global_basis.z
+		_dash_request = wish_dir.normalized() if wish_dir != Vector3.ZERO else _facing()
 	for action: String in TAP_DIRS:
 		if Input.is_action_just_pressed(action):
 			if _clock - _last_tap.get(action, -10.0) <= double_tap_window:
@@ -162,8 +230,7 @@ func _state_ground(delta: float) -> void:
 
 	var speed := hv.length()
 	var dir := hv / speed if speed > 0.0001 else Vector3.ZERO
-	var facing := -global_basis.z
-	var cap := run_speed if dir.dot(facing) > cos(deg_to_rad(forward_cone_deg)) else back_speed
+	var cap := run_speed if dir.dot(_facing()) > cos(deg_to_rad(forward_cone_deg)) else back_speed
 	if speed > cap:
 		# Snap down to the cap when we only overshot by this tick's accel;
 		# bleed gradually when carrying real extra momentum (e.g. after a dash).
@@ -176,40 +243,42 @@ func _state_ground(delta: float) -> void:
 	velocity.x = hv.x
 	velocity.z = hv.z
 	velocity.y -= gravity * delta
-	_try_ground_jump()
+	_try_jump()
 
 
 func _state_air(delta: float) -> void:
 	_air_control(delta)
 	velocity.y = maxf(velocity.y - gravity * delta, -max_fall_speed)
-	if _try_ground_jump():
-		return
-	if is_on_wall():
-		var n := _flat_wall_normal()
-		if _jump_buffer > 0.0:
-			_wall_jump(n)
-		else:
-			_try_start_wall_move(n)
+	_try_jump()
 
 
 func _state_wall_run(delta: float) -> void:
-	var vy := velocity.y - gravity * wall_run_gravity_scale * delta
-	velocity = _wall_run_dir * wall_run_speed - _wall_normal * 3.0
+	var g := gravity * wall_run_rise_gravity_scale if velocity.y > 0.0 else 0.0
+	var vy := velocity.y - g * delta
+	velocity = wall_run_dir * wall_run_speed - wall_normal * 1.0  # slight hug
 	velocity.y = vy
-	if _jump_buffer > 0.0:
-		_wall_jump(_wall_normal)
-	elif state_time >= wall_run_duration:
-		_leave_wall()
+
+	if (_jump_buffer > 0.0 and state_time >= wall_jump_min_time) or state_time >= wall_run_duration:
+		_wall_jump_off()
+		return
+	if state_time >= wall_check_grace:
+		var hit := _ray(global_position + Vector3.UP * 0.9, -wall_normal, wall_run_reach)
+		var blocked := _ray(global_position + Vector3.UP * 1.0, wall_run_dir, 1.0)
+		if hit.is_empty() or not blocked.is_empty():
+			_wall_jump_off()  # wall ended or something ahead: jump off
+			return
+		_follow_wall(_flat(hit.normal))
 
 
-func _state_wall_climb(_delta: float) -> void:
-	var t := state_time / wall_climb_duration
-	velocity = -_wall_normal * 3.0
-	velocity.y = wall_climb_speed * (1.0 - t * 0.5)
-	if _jump_buffer > 0.0:
-		_wall_jump(_wall_normal)
-	elif state_time >= wall_climb_duration:
-		_leave_wall()
+func _state_wall_walk(_delta: float) -> void:
+	velocity = -wall_normal * 0.5 + Vector3.UP * wall_walk_speed
+	if (_jump_buffer > 0.0 and state_time >= wall_jump_min_time) or state_time >= wall_walk_duration:
+		_wall_jump_off()
+		return
+	if state_time >= wall_check_grace:
+		var feet := _ray(global_position + Vector3.UP * 0.4, -wall_normal, wall_walk_reach)
+		if feet.is_empty() or is_on_ceiling():
+			_wall_jump_off(feet.is_empty())  # feet past the top: can pop onto the ledge
 
 
 func _state_dash(delta: float) -> void:
@@ -226,8 +295,7 @@ func _state_dash(delta: float) -> void:
 			_jump_buffer = 0.0
 			_set_state(State.AIR)
 			return
-		if is_on_wall():
-			_wall_jump(_flat_wall_normal())
+		if _try_wall_bounce():
 			return
 
 	if state_time >= dash_duration:
@@ -240,6 +308,12 @@ func _state_dash(delta: float) -> void:
 # --- Transitions -----------------------------------------------------------
 
 func _after_move() -> void:
+	if is_on_wall() and (state == State.AIR or state == State.DASH):
+		var n := _flat(get_wall_normal())
+		if n != Vector3.ZERO:
+			_wall_contact_time = _clock
+			_wall_contact_normal = n
+
 	match state:
 		State.GROUND:
 			if not is_on_floor():
@@ -249,69 +323,131 @@ func _after_move() -> void:
 			if is_on_floor():
 				_land()
 				_set_state(State.GROUND)
-		State.WALL_RUN, State.WALL_CLIMB:
-			if is_on_floor():
+		State.WALL_RUN, State.WALL_WALK:
+			if is_on_floor() and state_time > 0.1 and velocity.y <= 0.0:
 				_land()
 				_set_state(State.GROUND)
-			elif not is_on_wall():
-				_leave_wall()
-			elif state == State.WALL_RUN:
-				# Follow curved/angled walls.
-				var n := _flat_wall_normal()
-				if n != Vector3.ZERO:
-					_wall_normal = n
-					var along := _wall_run_dir - n * _wall_run_dir.dot(n)
-					if along.length() > 0.1:
-						_wall_run_dir = along.normalized()
 
 
-func _try_ground_jump() -> bool:
-	if _jump_buffer > 0.0 and (state == State.GROUND or _coyote > 0.0):
-		# Jumping trades momentum for direction: keep part of your speed,
-		# redirect part of it toward your input. Arcs are committed after this.
-		var hv := Vector3(velocity.x, 0.0, velocity.z)
-		hv = hv * jump_keep_ratio + wish_dir.normalized() * hv.length() * jump_redirect_ratio
-		velocity = Vector3(hv.x, jump_velocity, hv.z)
+## Space pressed: wall walk, wall run, wall bounce, or a normal jump,
+## in the reference's priority order.
+func _try_jump() -> void:
+	if _jump_buffer <= 0.0:
+		return
+	var grounded := state == State.GROUND
+	if grounded and _try_wall_walk():
+		return
+	if (grounded or velocity.y > -0.1) and _try_wall_run(grounded):
+		return
+	if not grounded and _coyote <= 0.0:
+		_try_wall_bounce()
+		return
+	# Normal jump: keep part of your speed, redirect part toward your input.
+	var hv := Vector3(velocity.x, 0.0, velocity.z)
+	hv = hv * jump_keep_ratio + wish_dir.normalized() * hv.length() * jump_redirect_ratio
+	velocity = Vector3(hv.x, jump_velocity, hv.z)
+	_jump_buffer = 0.0
+	_coyote = 0.0
+	_set_state(State.AIR)
+
+
+func _try_wall_walk() -> bool:
+	var f := _facing()
+	if velocity.dot(f) < wall_walk_min_speed_ratio * run_speed:
+		return false
+	var low := _ray(global_position + Vector3.UP * 1.0, f, wall_walk_reach)
+	var high := _ray(global_position + Vector3.UP * 1.6, f, wall_walk_reach)
+	if low.is_empty() or high.is_empty():
+		return false
+	var cos_max := cos(deg_to_rad(wall_walk_max_angle_deg))
+	var n := _flat(low.normal)
+	if n.dot(-f) < cos_max or _flat(high.normal).dot(-f) < cos_max:
+		return false
+	wall_normal = n
+	velocity = Vector3.ZERO
+	_jump_buffer = 0.0
+	_set_state(State.WALL_WALK)
+	return true
+
+
+func _try_wall_run(from_ground: bool) -> bool:
+	var f := _facing()
+	var right := f.cross(Vector3.UP).normalized()
+	var origin := global_position + Vector3.UP * 1.5
+	var hv := Vector3(velocity.x, 0.0, velocity.z)
+	for side: Vector3 in [-right, right]:
+		var hit := _ray(origin, side, wall_run_reach)
+		if hit.is_empty():
+			continue
+		var n := _flat(hit.normal)
+		if n == Vector3.ZERO or f.dot(n) >= 0.0:
+			continue  # must be turned toward the wall
+		var angle := rad_to_deg(acos(clampf(n.dot(-side), -1.0, 1.0)))
+		if angle < wall_run_min_angle_deg or angle > wall_run_max_angle_deg:
+			continue
+		var t := Vector3.UP.cross(n).normalized()
+		if t.dot(f) < 0.0:
+			t = -t
+		if hv.dot(t) < wall_run_min_speed_ratio * run_speed:
+			continue
+		# The wall must continue ahead, roughly flush, and the path must be clear.
+		var dist := origin.distance_to(hit.position)
+		var ahead_origin := origin + t * wall_run_check_ahead
+		var ahead := _ray(ahead_origin, -n, wall_run_reach + 0.5)
+		if ahead.is_empty() or absf(ahead_origin.distance_to(ahead.position) - dist) > 0.25:
+			continue
+		if not _ray(global_position + Vector3.UP * 1.0, t, 1.0).is_empty():
+			continue
+		wall_normal = n
+		wall_run_dir = t
+		velocity = t * wall_run_speed
+		velocity.y = wall_run_ground_hop if from_ground else maxf(velocity.y, 0.0)
 		_jump_buffer = 0.0
-		_coyote = 0.0
-		_set_state(State.AIR)
+		_set_state(State.WALL_RUN)
 		return true
 	return false
 
 
-func _try_start_wall_move(n: Vector3) -> void:
-	if n == Vector3.ZERO or wish_dir == Vector3.ZERO:
-		return
-	# Can't re-grab the wall you just left until you land or touch another wall.
-	if _last_wall_normal != Vector3.ZERO and n.dot(_last_wall_normal) > 0.9:
-		return
-	var dir := wish_dir.normalized()
-	var into := -dir.dot(n)
-	var along := dir - n * dir.dot(n)
-	if into >= wall_climb_input_threshold and velocity.y > -3.0:
-		_wall_normal = n
-		_set_state(State.WALL_CLIMB)
-	elif along.length() > 0.45:
-		_wall_normal = n
-		_wall_run_dir = along.normalized()
-		velocity.y = maxf(velocity.y, wall_run_lift)
-		_set_state(State.WALL_RUN)
-
-
-func _wall_jump(n: Vector3) -> void:
-	var hv := n * wall_jump_push
-	if wish_dir != Vector3.ZERO:
-		var along := wish_dir - n * wish_dir.dot(n)
-		hv += along * run_speed * 0.6
-	velocity = Vector3(hv.x, wall_jump_up, hv.z)
-	_last_wall_normal = n
+func _wall_jump_off(reached_top := false) -> void:
+	var kind := WallFlip.SIDE
+	if state == State.WALL_RUN:
+		velocity = wall_run_dir * wall_run_speed + Vector3.UP * maxf(velocity.y, 0.0)
+		velocity += wall_normal * wall_run_off_side + Vector3.UP * wall_run_off_up
+	else:
+		if Input.is_action_pressed("move_forward"):
+			kind = WallFlip.POP
+			var drift := -wall_normal * wall_pop_forward if reached_top else wall_normal * wall_pop_back
+			velocity = drift + Vector3.UP * wall_flip_up
+		else:
+			kind = WallFlip.BACK
+			velocity = wall_normal * wall_flip_back + Vector3.UP * wall_flip_up
 	_jump_buffer = 0.0
+	wall_jump_lock = true
 	_set_state(State.AIR)
+	wall_flipped.emit(kind)
 
 
-func _leave_wall() -> void:
-	_last_wall_normal = _wall_normal
+func _try_wall_bounce() -> bool:
+	if _clock - _wall_contact_time > wall_bounce_window:
+		return false
+	if _clock - _last_bounce_time < wall_bounce_cooldown:
+		return false
+	if not _ray(global_position + Vector3.UP * 0.1, Vector3.DOWN, wall_bounce_min_height + 0.1).is_empty():
+		return false
+	var n := _wall_contact_normal
+	var v := velocity
+	v -= n * minf(v.dot(n), 0.0)  # drop the into-wall part
+	v *= wall_bounce_keep
+	v += n * wall_bounce_push
+	v.y = wall_bounce_up
+	velocity = v
+	wall_normal = n
+	_last_bounce_time = _clock
+	_jump_buffer = 0.0
+	wall_jump_lock = true
 	_set_state(State.AIR)
+	wall_flipped.emit(WallFlip.BOUNCE)
+	return true
 
 
 func _try_dash() -> void:
@@ -319,17 +455,17 @@ func _try_dash() -> void:
 		return
 	var dir := _dash_request
 	_dash_request = Vector3.ZERO
-	if _dash_cooldown > 0.0:
+	if _dash_cooldown > 0.0 or wall_jump_lock:
 		return
-	if state == State.WALL_RUN or state == State.WALL_CLIMB:
-		_last_wall_normal = _wall_normal
+	if state == State.WALL_RUN or state == State.WALL_WALK:
+		return  # reference: no tumbling while on a wall
 	_dash_dir = Vector3(dir.x, 0.0, dir.z).normalized()
 	velocity.y = 0.0
 	_set_state(State.DASH)
 
 
 func _land() -> void:
-	_last_wall_normal = Vector3.ZERO
+	wall_jump_lock = false
 
 
 func _set_state(s: State) -> void:
@@ -352,41 +488,28 @@ func _air_control(delta: float) -> void:
 	velocity.z += nudge.z
 
 
-func _flat_wall_normal() -> Vector3:
-	var n := get_wall_normal()
-	n.y = 0.0
-	return n.normalized() if n.length() > 0.01 else Vector3.ZERO
+## Follow angled walls during a wall run.
+func _follow_wall(n: Vector3) -> void:
+	if n == Vector3.ZERO:
+		return
+	wall_normal = n
+	var along := wall_run_dir - n * wall_run_dir.dot(n)
+	if along.length() > 0.1:
+		wall_run_dir = along.normalized()
 
 
-# --- Placeholder visuals (replaced by a real character in a later milestone) -
+# --- Helpers ---------------------------------------------------------------
 
-func _build_placeholder_body() -> void:
-	var shape := CapsuleShape3D.new()
-	shape.radius = 0.4
-	shape.height = 1.8
-	var col := CollisionShape3D.new()
-	col.shape = shape
-	col.position.y = 0.9
-	add_child(col)
+func _facing() -> Vector3:
+	return Basis(Vector3.UP, rotation.y) * Vector3.FORWARD
 
-	var body_mat := StandardMaterial3D.new()
-	body_mat.albedo_color = Color(0.95, 0.42, 0.18)
-	var capsule := CapsuleMesh.new()
-	capsule.radius = 0.4
-	capsule.height = 1.8
-	var body := MeshInstance3D.new()
-	body.mesh = capsule
-	body.material_override = body_mat
-	body.position.y = 0.9
-	add_child(body)
 
-	# Visor shows which way the player faces (-Z is forward in Godot).
-	var visor_mat := StandardMaterial3D.new()
-	visor_mat.albedo_color = Color(0.08, 0.1, 0.14)
-	var box := BoxMesh.new()
-	box.size = Vector3(0.5, 0.14, 0.2)
-	var visor := MeshInstance3D.new()
-	visor.mesh = box
-	visor.material_override = visor_mat
-	visor.position = Vector3(0.0, 1.5, -0.33)
-	add_child(visor)
+func _flat(v: Vector3) -> Vector3:
+	v.y = 0.0
+	return v.normalized() if v.length() > 0.01 else Vector3.ZERO
+
+
+func _ray(from: Vector3, dir: Vector3, length: float) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, from + dir * length)
+	query.exclude = [get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(query)

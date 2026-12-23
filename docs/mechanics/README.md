@@ -23,12 +23,12 @@ playtest always.
 ## Work order
 | # | Item | File | Status |
 |---|---|---|---|
-| 1 | Crisp ground movement + jump + air control (reference model) | 01 | needs playtest |
+| 1 | Crisp ground movement + jump + air control (reference model) | 01 | done |
 | 2 | Input timing: higher tick rate, buffered inputs, double-tap reliability | 01 | todo |
 | 3 | Tumble rework: short, snappy, committed dodge with exact timing | 02 | todo |
-| 4 | Wall walk (run straight up a wall you face) + wall flip off the top | 02 | todo |
-| 5 | Wall run polish (entry angles, sticking, exit) | 02 | todo |
-| 6 | Wall jump / chimney chains | 02 | todo |
+| 4 | Wall walk (run straight up a wall you face) + wall flip off the top | 02 | needs playtest |
+| 5 | Wall run (Space at ~45°, body tilt, automatic flip-off) | 02 | needs playtest |
+| 6 | Wall jump (bounce off a wall mid-air) / chimney chains | 02 | needs playtest |
 | 7 | Cancel system core (action timing + cancel windows table) | 04 | todo |
 | 8 | Slash + block as actions (animation and timing only, no damage) | 03 | todo |
 | 9 | **K-style** (dash → slash → block → dash, ground and air) | 04 | todo |
