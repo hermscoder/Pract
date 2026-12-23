@@ -34,7 +34,7 @@ playtest always.
 | 8 | Slash combo, jump slash, guard (+ training dummies) | 03 | needs playtest |
 | 9 | **K-style** (tumble → slash → guard → tumble, ground and air) | 04 | needs playtest |
 | 10 | Butterfly (slash → guard loop) | 04 | needs playtest |
-| 11 | Charged slash + air slam | 03 | todo |
+| 11 | Charge, massive (ground + air), uppercut, counter-charge | 03 | needs playtest |
 | 12 | Gun + quick switch + switch cancel | 03/04 | todo |
 
 Items 7–12 overlap with M2 (combat). That's intended: K-style can't exist

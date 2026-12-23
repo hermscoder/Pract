@@ -22,11 +22,23 @@ Timings in `scripts/player/moves.gd`; damage in `scripts/combat/weapon.gd`.
 - **Training dummies** stand near the spawn: they flash, show damage, refill.
 - Not yet: blocking actually stopping damage (needs opponents with attacks, M2/M3).
 
-## Item 11: Charged slash and air slam · `todo`
-- **Charged slash**: hold Left ~0.6 s, release → a heavy slash that **launches** the
-  target into the air (setup for air follow-ups).
-- **Air slam**: charged slash while airborne → drop straight down, area knockdown
-  on landing. Big recovery = big punish if it misses.
+## Item 11: Charge, massive, uppercut · `needs playtest`
+- **Charge**: keep holding **LMB** after the first slash. After **1.7 s** (ref)
+  you're **charged** for **15 s** (ref); the blade glows. Let go early: nothing.
+  You can't move while charging, but you can move freely once charged.
+- **Massive**: while charged, **LMB** does an area attack around you (radius 3 m,
+  knocks everything outward and up):
+  - on the ground: a charged slash, hit at 0.3 s, you're frozen (ref);
+  - in the air: the air massive, hit at 0.2 s, lasts until you land, then a
+    0.37 s landing recovery (ref).
+- **Uppercut**: **RMB alone, sword out, on the ground** (ref). Hit at 0.18 s
+  launches the target (9 m/s up). Works straight out of a tumble. LMB within
+  0.1 s turns it into a guard (ref).
+- **Counter-charge**: when your guard blocks a melee hit, the guard drops and
+  you're charged for **1 s** (ref): punish with a massive. (Hooked up, waiting
+  for opponents that attack: `combat.on_melee_blocked()`.)
+- Acceptance: charge / early release / ground and air massive / uppercut (also
+  out of a tumble) / counter-charge, all automated. [ ] By hand.
 
 ## Item 12: Guns and switching · `todo`
 - Slots: 1 = sword, 2 = primary gun, 3 = secondary. Mouse wheel / Q = quick switch.

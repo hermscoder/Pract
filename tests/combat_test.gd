@@ -15,6 +15,7 @@ func _run() -> void:
 	await _item8_slash_and_guard()
 	await _item9_k_style()
 	await _item10_butterfly()
+	await _item11_charge_massive_uppercut()
 	finish()
 
 
@@ -251,6 +252,87 @@ func _item10_butterfly() -> void:
 		"butterfly: 4 slashes all hit, guarding after each (hits %d, guards %d)" % [dummy.hits_taken, guards])
 	_check(fly_time < combo_time,
 		"butterfly lands 4 hits faster than the plain combo (%.2f s vs %.2f s)" % [fly_time, combo_time])
+	await _wait_combat_idle(1.0)
+
+
+# --- Item 11: charge, massives, uppercut ---------------------------------------
+
+func _charge_up() -> void:
+	_send("attack", true)
+	await _secs(0.3 + Moves.CHARGE_TIME + 0.05)
+	_send("attack", false)
+	await _secs(0.02)
+
+
+func _item11_charge_massive_uppercut() -> void:
+	# Releasing early: no charge.
+	await _reset(Vector3(0, 0.1, -30))
+	_send("attack", true)
+	await _secs(0.5)
+	_check(player.combat.action == &"charge", "holding LMB after the first slash charges (action %s)" % player.combat.action)
+	await _secs(0.5)
+	_send("attack", false)
+	await _secs(0.03)
+	_check(not player.combat.is_charged() and player.combat.action == &"", "releasing before 1.7 s: no charge")
+
+	# Full charge, then a ground massive hits everything around you.
+	await _reset(Vector3(0, 0.1, -30))
+	await _charge_up()
+	_check(player.combat.is_charged(), "holding ~1.7 s after the first slash: charged")
+	dummy.global_position = Vector3(2.0, 0.1, 0.5)  # beside you, not in front
+	await _secs(0.3)
+	dummy.hits_taken = 0
+	await _tap("attack")
+	await _secs(0.03)
+	_check(player.combat.action == &"charged_slash", "charged + LMB = charged slash (action %s)" % player.combat.action)
+	await _secs(0.35)
+	_check(dummy.hits_taken == 1 and dummy.last_hit.get("kind") == &"massive" and dummy.velocity.x > 3.0,
+		"massive hits all around and knocks the dummy away (hits %d, vx %.1f)" % [dummy.hits_taken, dummy.velocity.x])
+	_check(not player.combat.is_charged(), "the massive uses up the charge")
+	await _wait_combat_idle(1.5)
+
+	# Air massive: charged, jump, LMB in the air; lasts until landing, then a landing recovery.
+	await _reset(Vector3(0, 0.1, -30))
+	await _charge_up()
+	await _tap("jump")
+	await _secs(0.15)
+	await _tap("attack")
+	await _secs(0.03)
+	var in_air := player.combat.action == &"air_massive"
+	await _wait_for_state(Player.State.GROUND, 2.0)
+	await _secs(0.03)
+	_check(in_air and player.combat.action == &"air_massive_land",
+		"air massive in the air, then a landing recovery (action %s)" % player.combat.action)
+	await _wait_combat_idle(1.0)
+
+	# Uppercut: RMB alone launches the dummy.
+	await _reset()
+	await _tap("secondary")
+	await _secs(0.03)
+	_check(player.combat.action == &"uppercut", "RMB alone on the ground = uppercut (action %s)" % player.combat.action)
+	await _secs(0.2)
+	_check(dummy.hits_taken == 1 and dummy.velocity.y > 5.0, "uppercut launches the dummy (vy %.1f)" % dummy.velocity.y)
+	await _wait_combat_idle(1.0)
+
+	# Uppercut out of a tumble.
+	await _reset(Vector3(0, 0.1, -30))
+	await _tap("dash")
+	await _secs(0.15)
+	await _tap("secondary")
+	await _secs(0.02)
+	_check(player.state != Player.State.DASH and player.combat.action == &"uppercut", "uppercut cancels a tumble")
+	await _wait_combat_idle(1.0)
+
+	# Guarding a melee hit gives a short counter-charge.
+	await _reset(Vector3(0, 0.1, -30))
+	_send("guard", true)
+	await _secs(0.05)
+	player.combat.on_melee_blocked()
+	_send("guard", false)
+	await _secs(0.02)
+	_check(player.combat.is_charged(), "blocking a melee hit: briefly charged (counter)")
+	await _secs(Moves.COUNTER_CHARGED_DURATION + 0.1)
+	_check(not player.combat.is_charged(), "the counter-charge wears off after 1 s")
 	await _wait_combat_idle(1.0)
 
 

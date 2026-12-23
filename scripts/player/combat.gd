@@ -33,6 +33,7 @@ var _jump_slash_ready_at := -INF
 var _guard_by_key := false
 var _hit_done := false
 var _enter_charge := false
+var info_massive_targets: Array[Object] = []
 
 const SWORD_LOCKED := [&"guard", &"guard_end", &"uppercut", &"slash_return", &"charge",
 	&"charged_slash", &"air_massive", &"air_massive_land", &"jump_slash"]
@@ -97,9 +98,12 @@ func _consume_attack() -> void:
 func tick(delta: float) -> void:
 	if action != &"":
 		action_time += delta
+	if not _held["attack"]:
+		_enter_charge = false  # (ref) charging needs LMB held from the first slash
 	_update_action()
 	_try_guard()
 	if weapon().kind == Weapon.Kind.SWORD:
+		_try_uppercut()
 		_try_slash()
 	_process_hit()
 	_fresh.clear()
@@ -123,6 +127,15 @@ func _update_action() -> void:
 			if action_time >= duration:
 				combo = 0
 				_end()
+		&"charge":
+			if not _held["attack"]:
+				_end()  # released too early: no charge
+			elif action_time >= Moves.CHARGE_TIME:
+				charged_until = player.now() + Moves.CHARGED_DURATION
+				_end()
+		&"air_massive":
+			if player.is_on_floor() and action_time > 0.05:
+				_start(&"air_massive_land")
 		_:
 			if duration > 0.0 and action_time >= duration:
 				_end()
@@ -150,6 +163,19 @@ func _try_slash() -> void:
 	var airborne := not player.is_on_floor() and (
 		player.velocity.y > Moves.JUMP_SLASH_RISING_SPEED
 		or player.height_above_floor() > Moves.JUMP_SLASH_MIN_HEIGHT)
+	if is_charged():
+		# Charged: the next slash is a massive (ground or air).
+		_consume_attack()
+		charged_until = -INF
+		player.end_dash()
+		combo = 0
+		if airborne:
+			player.end_wall_move()
+			player.wall_jump_lock = false
+			_start(&"air_massive")
+		else:
+			_start(&"charged_slash")
+		return
 	if airborne:
 		if player.now() < _jump_slash_ready_at:
 			return
@@ -202,6 +228,31 @@ func _try_guard() -> void:
 	_start(&"guard")
 
 
+## RMB alone, sword out, on the ground: uppercut (launches). Works out of a tumble.
+func _try_uppercut() -> void:
+	if not _fresh.has("secondary") or _held["attack"]:
+		return
+	if not player.is_on_floor() or player.is_on_wall_move():
+		return
+	if not (action == &"" or action == &"slash_return"):
+		return
+	if player.is_dashing() and not Moves.can_cancel(&"dash", &"uppercut", player.state_time):
+		return
+	player.end_dash()
+	combo = 0
+	_uppercut_at = player.now()
+	_start(&"uppercut")
+
+
+## Call when this player's guard blocks a melee hit: guard ends and you're
+## briefly charged, so you can punish with a massive (ref: 1 s).
+func on_melee_blocked() -> void:
+	if action != &"guard":
+		return
+	charged_until = maxf(charged_until, player.now() + Moves.COUNTER_CHARGED_DURATION)
+	_start(&"guard_end")
+
+
 # --- Hits --------------------------------------------------------------------
 
 func _process_hit() -> void:
@@ -213,6 +264,11 @@ func _process_hit() -> void:
 		&"slash1", &"slash2", &"slash3", &"slash4", &"jump_slash":
 			var dmg: int = weapon().slash_damage[clampi(combo - 1, 0, 3)]
 			_melee_box(weapon().slash_range, {damage = dmg, kind = &"slash", knockback = 2.0})
+		&"uppercut":
+			_melee_box(weapon().slash_range, {damage = weapon().uppercut_damage, kind = &"uppercut",
+				knockback = 1.0, launch = weapon().uppercut_launch})
+		&"charged_slash", &"air_massive":
+			_massive()
 
 
 func _melee_box(reach: float, info: Dictionary) -> void:
@@ -225,6 +281,29 @@ func _melee_box(reach: float, info: Dictionary) -> void:
 		player.global_position + Vector3.UP * 0.9 + f * reach * 0.5)
 	q.exclude = [player.get_rid()]
 	_deliver(q, info, f)
+
+
+## Area hit around you, pushing everything outward (ref "massive").
+func _massive() -> void:
+	var shape := SphereShape3D.new()
+	shape.radius = weapon().massive_radius
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.transform = Transform3D(Basis.IDENTITY, player.global_position + Vector3.UP * 0.9)
+	q.exclude = [player.get_rid()]
+	info_massive_targets.clear()
+	for r: Dictionary in player.get_world_3d().direct_space_state.intersect_shape(q, 16):
+		var target: Object = r["collider"]
+		if target is Node3D and (target as Node).is_in_group(&"damageable") \
+				and not info_massive_targets.has(target):
+			info_massive_targets.append(target)
+			var away := (target as Node3D).global_position - player.global_position
+			away.y = 0.0
+			var info := {damage = weapon().massive_damage, kind = &"massive", knockback = 8.0,
+				launch = 4.0, attacker = player, dir = away.normalized()}
+			if target.has_method(&"take_hit"):
+				target.take_hit(info)
+			hit_landed.emit(target, info)
 
 
 func _deliver(q: PhysicsShapeQueryParameters3D, info: Dictionary, dir: Vector3) -> void:
