@@ -137,6 +137,27 @@ func _run() -> void:
 		"air dash falls under gravity, no hovering (vy %.2f)" % player.velocity.y)
 	await _secs(1.5)
 
+	# A normal jump fits a tumble left and then a tumble right before landing.
+	player.teleport(Vector3(0, 0.05, 0))
+	await _secs(0.3)
+	await _tap("jump")
+	await _secs(0.04)
+	Input.action_press("move_left")
+	await _tap("dash")
+	await _secs(0.02)
+	Input.action_release("move_left")
+	var first_left := player.state == Player.State.DASH and player.velocity.x < -9.0
+	await _secs(player.dash_duration - 0.15)  # press the next one a bit early: buffered
+	Input.action_press("move_right")
+	await _tap("dash")
+	await _secs(0.2)
+	Input.action_release("move_right")
+	_check(first_left and player.state == Player.State.DASH and player.velocity.x > 9.0
+		and player.global_position.y > 0.3,
+		"one jump: tumble left, then right, before landing (y %.2f, state %s)" % [player.global_position.y, _state()])
+	await _wait_for_state(Player.State.GROUND, 2.0)
+	await _secs(0.3)
+
 	# --- Item 2: input timing ---
 	_check(Engine.physics_ticks_per_second == 120, "physics runs at 120 Hz")
 

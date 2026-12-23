@@ -28,8 +28,11 @@ Double-tap a direction, or Shift + direction. Matches the reference:
 ## Air dash · decided: unlimited, like the original
 - Same input in the air. **No air-dash counter**: a new dash may start as soon as
   the previous one ends (`dash_cooldown` = 0, tunable).
-- Each dash zeroes vertical speed when it starts; gravity then applies normally.
-  No hovering, so chaining dashes slows your fall but isn't flight.
+- Each dash **cancels falling but keeps upward speed** when it starts; gravity
+  then applies normally. So one jump fits a tumble left and then right, and
+  chaining dashes slows your fall but isn't flight. (Pract choice, playtest
+  2026-12-23: with the reference's full reset you landed before the second dash.)
+- A dash pressed up to 0.2 s early is remembered and fires as soon as it can.
 - Slash → block cancels (K-style) make the chain faster and tighter than plain dashing.
 - The tumble's 0.5 s duration is what limits how often you can dash.
 

@@ -18,7 +18,7 @@ enum WallFlip { SIDE, BACK, POP, BOUNCE }
 ## Jump uses the reference's 0.3 s queue.
 @export var jump_buffer_time := 0.3
 ## Dash pressed during another dash (or before it's allowed) fires as soon as it can.
-@export var dash_buffer_time := 0.1
+@export var dash_buffer_time := 0.2
 ## Double-tap: press → release → press within this time (reference: 0.2 s).
 @export var double_tap_window := 0.2
 
@@ -307,7 +307,7 @@ func _state_wall_walk(_delta: float) -> void:
 
 
 func _state_dash(delta: float) -> void:
-	# Fixed speed, no steering, no friction. Vertical speed was zeroed when the
+	# Fixed speed, no steering, no friction. Falling speed was cancelled when the
 	# dash started (see _try_dash); gravity then applies normally, so unlimited
 	# air dashes never hover.
 	velocity.x = _dash_dir.x * dash_speed
@@ -473,7 +473,9 @@ func _try_dash() -> void:
 		return  # reference: no tumbling while on a wall
 	_consume("dash")
 	_dash_dir = Vector3(_dash_request.x, 0.0, _dash_request.z).normalized()
-	velocity.y = 0.0
+	# A tumble stops a fall but keeps an upward jump, so you can tumble left and
+	# then right within one jump. Chained tumbles still can't hover.
+	velocity.y = maxf(velocity.y, 0.0)
 	_set_state(State.DASH)
 
 
