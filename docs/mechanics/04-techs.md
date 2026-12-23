@@ -12,7 +12,7 @@ code reads. To add, remove, or rebalance a tech, change a row.
 | Tumble / air dash | after 0.08 s | Jump | Dash-jump (speed tech) |
 | Tumble / air dash | any time after startup | Slash | K-style step 1 |
 | Slash | after active frames | Block | Butterfly, K-style step 2 |
-| Block | after min block time | Tumble / air dash (**ignores** the 1-air-dash limit and cooldown) | K-style step 3 |
+| Block | after min block time | Tumble / air dash | K-style step 3 |
 | Shot recovery | any time | Weapon switch | Switch cancel |
 | Reload | any time | Weapon switch | Switch cancel |
 | Wall run / wall walk | any time | Jump, air dash | Wall chains |
@@ -47,8 +47,8 @@ Shoot → switch weapon → instantly ready. Shoot → switch to sword → slash
 (gun-sword combos).
 
 ## Wall chains (items 4–6)
-Wall run → wall jump → air dash → wall run on another wall … Wall jumps and wall
-flips refresh the air dash, so mastering walls means you rarely touch the ground.
+Wall run → wall jump → air dash → wall run on another wall … Mastering walls
+means you rarely touch the ground.
 
 ## Techs you might know that aren't listed yet
 **Add them here.** You know the reference game better than I do. Anything missing

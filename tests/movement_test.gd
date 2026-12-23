@@ -94,6 +94,29 @@ func _run() -> void:
 	_check(player.state == Player.State.DASH and player.velocity.x > 15.0, "double-tap dash right")
 	await _frames(40)
 
+	# Unlimited air dashes (original rule): dash left, then right, while airborne.
+	# Start high so both dashes are certainly in the air.
+	player.teleport(Vector3(0, 12, 0))
+	await _frames(2)
+	Input.action_press("move_left")
+	await _tap("dash")
+	await _frames(1)  # simulated presses register one tick late; keep the direction held
+	Input.action_release("move_left")
+	await _frames(1)
+	var left_ok := player.state == Player.State.DASH and player.velocity.x < -15.0
+	await _frames(int(player.dash_duration * 60) + 1)
+	Input.action_press("move_right")
+	await _tap("dash")
+	await _frames(1)
+	Input.action_release("move_right")
+	await _frames(1)
+	_check(left_ok and player.state == Player.State.DASH and player.velocity.x > 15.0
+		and not player.is_on_floor(), "air dash left then right without landing")
+	await _frames(8)
+	_check(player.velocity.y < -2.0 and not player.is_on_floor(),
+		"air dash falls under gravity, no hovering (vy %.2f)" % player.velocity.y)
+	await _frames(90)
+
 	# Wall run: airborne next to the first lane wall (x = -20), moving along it.
 	player.teleport(Vector3(-19.0, 3.0, -6.0))
 	player.velocity = Vector3(-3.0, 2.0, -5.0)  # like arriving from a jump toward the wall

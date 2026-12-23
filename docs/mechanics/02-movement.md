@@ -18,13 +18,13 @@ The core dodge. Double-tap a direction (or Shift + direction).
   - [ ] Without a cancel, a second tumble is impossible until recovery ends
   - [ ] Dash-jump keeps tumble speed
 
-## Air dash
-- Same input in the air. Holds altitude during the dash.
-- Reference: no air-dash counter. A tumble just can't start while another is
-  still running. Air K-style works because a slash ends the tumble and freezes you
-  (no gravity), and block ends the slash.
-- **Decision for you:** keep a limit on *plain* air tumbles (e.g. 1 per jump)
-  while cancels stay unlimited? Or match the reference exactly?
+## Air dash · decided: unlimited, like the original
+- Same input in the air. **No air-dash counter**: a new dash may start as soon as
+  the previous one ends (`dash_cooldown` = 0, tunable).
+- Each dash zeroes vertical speed when it starts; gravity then applies normally.
+  No hovering, so chaining dashes slows your fall but isn't flight.
+- Slash → block cancels (K-style) make the chain faster and tighter than plain dashing.
+- Item 3 sets the real dash duration. It's the main limit on how often you can dash.
 
 ## Item 4: Wall walk (facing a wall) · `todo`
 Run *straight up* a wall you're facing.
@@ -32,7 +32,7 @@ Run *straight up* a wall you're facing.
   press jump within ~1.2 m of it. Pract: same, but forgiving up to ~20° (to tune).
 - You run up for ~0.5 s (~3 m), decelerating.
 - During or at the end of the wall walk:
-  - **Space → wall flip**: backflip away from the wall (high arc, refreshes air dash).
+  - **Space → wall flip**: backflip away from the wall (high arc).
   - Reach the top edge → you **pop over onto the ledge** (small mantle boost).
   - Nothing pressed → slide off and fall.
 - Acceptance:

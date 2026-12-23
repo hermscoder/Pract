@@ -52,12 +52,13 @@ enum State { GROUND, AIR, WALL_RUN, WALL_CLIMB, DASH }
 @export_group("Dash")
 @export var dash_speed := 19.0
 @export var dash_duration := 0.22
-@export var dash_cooldown := 0.4
+## Extra wait after a dash ends before the next one. 0 = original rule
+## (a new dash may start as soon as the previous one ends).
+@export var dash_cooldown := 0.0
 ## Speed kept when a dash ends normally (not cancelled).
 @export var dash_exit_speed := 11.0
 ## Earliest time into a dash that a jump may cancel it (keeps dash speed).
 @export var dash_jump_cancel_time := 0.08
-@export var air_dashes := 1
 @export var double_tap_window := 0.22
 
 var state: State = State.AIR
@@ -71,8 +72,6 @@ var _jump_buffer := 0.0
 var _dash_cooldown := 0.0
 var _dash_request := Vector3.ZERO
 var _dash_dir := Vector3.ZERO
-var _dash_from_ground := false
-var _air_dashes_left := 1
 var _wall_normal := Vector3.ZERO
 var _wall_run_dir := Vector3.ZERO
 var _last_wall_normal := Vector3.ZERO
@@ -91,7 +90,6 @@ func _ready() -> void:
 	_build_placeholder_body()
 	floor_snap_length = 0.3
 	floor_max_angle = deg_to_rad(46.0)
-	_air_dashes_left = air_dashes
 
 
 func _physics_process(delta: float) -> void:
@@ -217,10 +215,9 @@ func _state_wall_climb(_delta: float) -> void:
 func _state_dash(delta: float) -> void:
 	velocity.x = _dash_dir.x * dash_speed
 	velocity.z = _dash_dir.z * dash_speed
-	if _dash_from_ground:
-		velocity.y -= gravity * delta
-	else:
-		velocity.y = 0.0  # air dash holds altitude
+	# Dashes zero vertical speed when they start (see _try_dash), then gravity
+	# applies normally. Air dashes are unlimited, so they must not hold altitude.
+	velocity.y = maxf(velocity.y - gravity * delta, -max_fall_speed)
 
 	if _jump_buffer > 0.0 and state_time >= dash_jump_cancel_time:
 		if is_on_floor():
@@ -309,7 +306,6 @@ func _wall_jump(n: Vector3) -> void:
 	velocity = Vector3(hv.x, wall_jump_up, hv.z)
 	_last_wall_normal = n
 	_jump_buffer = 0.0
-	_air_dashes_left = air_dashes  # wall jumps refresh the air dash
 	_set_state(State.AIR)
 
 
@@ -325,27 +321,22 @@ func _try_dash() -> void:
 	_dash_request = Vector3.ZERO
 	if _dash_cooldown > 0.0:
 		return
-	var grounded := state == State.GROUND
-	if not grounded:
-		if _air_dashes_left <= 0:
-			return
-		_air_dashes_left -= 1
-		if state == State.WALL_RUN or state == State.WALL_CLIMB:
-			_last_wall_normal = _wall_normal
+	if state == State.WALL_RUN or state == State.WALL_CLIMB:
+		_last_wall_normal = _wall_normal
 	_dash_dir = Vector3(dir.x, 0.0, dir.z).normalized()
-	_dash_from_ground = grounded
-	_dash_cooldown = dash_cooldown
+	velocity.y = 0.0
 	_set_state(State.DASH)
 
 
 func _land() -> void:
-	_air_dashes_left = air_dashes
 	_last_wall_normal = Vector3.ZERO
 
 
 func _set_state(s: State) -> void:
 	if s == state:
 		return
+	if state == State.DASH:
+		_dash_cooldown = dash_cooldown  # counts from when the dash ends
 	state = s
 	state_time = 0.0
 	state_changed.emit(s)
