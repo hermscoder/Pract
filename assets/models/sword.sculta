@@ -1,0 +1,40 @@
+# Pract — "Edgeline" sword. Original design: long single-edged dark blade
+# with a glowing teal cutting edge, squared guard, wrapped grip.
+# Units: metres, Z-up (glTF export converts to Godot's Y-up).
+# Origin sits at the bottom of the grip; the blade points +Z.
+
+grip_len = 0.24
+blade_len = 0.80
+blade_z0 = grip_len + 0.035
+t = 0.012          # blade thickness
+
+# Grip: octagonal core plus raised wrap bands
+grip = cyl(0.017, grip_len, segs=8, z0=0)
+  | mat("grip_wrap", color=(0.08, 0.08, 0.09), roughness=0.85)
+wraps = [cyl(0.0195, 0.014, segs=8, z0=0.025 + i * 0.045) for i in range(5)]
+  | mat("wrap_band", color=(0.16, 0.16, 0.18), roughness=0.7)
+
+# Pommel: faceted cap with a small teal stud
+pommel = cyl(0.025, 0.03, segs=8, z0=-0.025) | bevel(sharp, 0.005)
+  | mat("dark_steel", color=(0.22, 0.23, 0.26), metallic=0.85, roughness=0.35)
+stud = cyl(0.008, 0.006, segs=8, z0=-0.03)
+  | mat("glow", color=(0.25, 0.95, 0.9), emissive=(0.2, 1.0, 0.95))
+
+# Guard: squared block, slightly swept toward the cutting edge
+guard = box(0.10, 0.045, 0.028, at=(0.006, 0, grip_len + 0.014)) | bevel(sharp, 0.004)
+  | mat("dark_steel", color=(0.22, 0.23, 0.26), metallic=0.85, roughness=0.35)
+collar = box(0.05, 0.022, 0.012, at=(0, 0, grip_len + 0.034))
+  | mat("dark_steel", color=(0.22, 0.23, 0.26), metallic=0.85, roughness=0.35)
+
+# Blade core: profile drawn in XY (x = width, y = length), extruded by
+# thickness, then stood up along +Z. Spine on -X, cutting edge on +X,
+# angled chisel tip.
+blade = extrude2d([(-0.022, 0), (0.014, 0), (0.014, 0.72), (-0.022, blade_len)], -t / 2, t / 2)
+  | rot(90, 0, 0) | move(0, 0, blade_z0)
+  | mat("blade_steel", color=(0.12, 0.13, 0.15), metallic=0.9, roughness=0.3)
+
+# Glowing edge: thinner strip that sticks out past the core along the
+# edge and wraps over the tip.
+edge = extrude2d([(0.010, 0.02), (0.026, 0.02), (0.026, 0.725), (-0.022, 0.815), (-0.022, 0.795), (0.010, 0.715)], -0.004, 0.004)
+  | rot(90, 0, 0) | move(0, 0, blade_z0)
+  | mat("glow", color=(0.25, 0.95, 0.9), emissive=(0.2, 1.0, 0.95))
