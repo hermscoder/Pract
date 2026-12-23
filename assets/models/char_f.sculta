@@ -70,10 +70,11 @@ jacket_body = jacket(loft([
   (1.14, ell(0.137, 0.098)),
   (1.22, ell(0.147, 0.115, 0.014)),
   (1.29, ell(0.153, 0.110, 0.010)),
-  (1.35, ell(0.165, 0.096)),
-  (1.40, ell(0.160, 0.083)),
-  (1.43, ell(0.100, 0.066)),
-  (1.44, ell(0.060, 0.050))], segs=40)) | group("hips/chest", pivot=CHEST)
+  (1.35, ell(0.168, 0.096)),
+  (1.40, ell(0.172, 0.085)),
+  (1.425, ell(0.135, 0.072)),
+  (1.44, ell(0.090, 0.060)),
+  (1.448, ell(0.055, 0.048))], segs=40)) | group("hips/chest", pivot=CHEST)
 jacket_hem = rib(loft([(0.99, ell(0.134, 0.100)), (1.018, ell(0.132, 0.098))], segs=32)) | group("hips/chest", pivot=CHEST)
 jacket_collar = rib(loft([
   (1.405, ell(0.074, 0.066)),
@@ -161,8 +162,8 @@ sleeve_up_l = jacket(arm(loft([
   (-0.29, ell(0.046, 0.045)),
   (-0.18, ell(0.052, 0.052)),
   (-0.06, ell(0.060, 0.058)),
-  (0.00, ell(0.060, 0.058)),
-  (0.022, ell(0.042, 0.042))], segs=24), 0.175, 0, 1.385)) | group(UA_L, pivot=SH_L)
+  (-0.01, ell(0.056, 0.055)),
+  (0.012, ell(0.034, 0.034))], segs=24), 0.175, 0, 1.385)) | group(UA_L, pivot=SH_L)
 sleeve_lo_l = jacket(arm(loft([
   (-0.225, ell(0.036, 0.034)),
   (-0.12, ell(0.044, 0.042)),
@@ -200,9 +201,9 @@ FT_R = SN_R + "/foot_r"
 thigh_l = pants(loft([
   (0.46, ell(0.062, 0.062)),
   (0.58, ell(0.072, 0.072, 0.004)),
-  (0.72, ell(0.086, 0.086, 0.006)),
-  (0.80, ell(0.090, 0.088, 0.004)),
-  (0.86, ell(0.070, 0.070))], segs=28) | move(0.09, 0, 0)) | group(TH_L, pivot=HIP_L)
+  (0.72, ell(0.084, 0.084, 0.006)),
+  (0.79, ell(0.080, 0.080, 0.004)),
+  (0.86, ell(0.064, 0.064))], segs=28) | move(0.088, 0, 0)) | group(TH_L, pivot=HIP_L)
 pocket_l = pants(box(0.016, 0.074, 0.084, at=(0.168, 0.006, 0.652)) | bevel(sharp, 0.005)) | group(TH_L, pivot=HIP_L)
 flap_l = pants_dk(box(0.019, 0.08, 0.022, at=(0.170, 0.006, 0.699)) | bevel(sharp, 0.004)) | group(TH_L, pivot=HIP_L)
 shin_l = pants(loft([
