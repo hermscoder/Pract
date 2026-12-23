@@ -18,104 +18,150 @@ func _run() -> void:
 
 	# Ground + jump
 	player.teleport(Vector3(0, 1, 0))
-	await _frames(40)
+	await _secs(0.667)
 	_check(player.state == Player.State.GROUND, "lands on ground")
 	await _tap("jump")
-	await _frames(10)
+	await _secs(0.167)
 	_check(player.state == Player.State.AIR and player.global_position.y > 1.0, "jump goes airborne")
-	await _frames(60)
+	await _secs(1.0)
 	_check(player.state == Player.State.GROUND, "lands after jump")
 
 	# Item 1: crisp ground movement (reference model)
 	Input.action_press("move_forward")
-	await _frames(7)  # ~0.12 s
+	await _secs(0.117)  # ~0.12 s
 	_check(absf(player.horizontal_speed() - player.run_speed) < 0.05,
 		"forward reaches run speed within 0.12 s (%.2f)" % player.horizontal_speed())
 	Input.action_release("move_forward")
-	await _frames(14)  # ~0.23 s
+	await _secs(0.233)  # ~0.23 s
 	_check(player.horizontal_speed() < 0.01, "stops within 0.23 s of release (%.2f)" % player.horizontal_speed())
 
 	Input.action_press("move_right")
-	await _frames(30)
+	await _secs(0.5)
 	_check(absf(player.horizontal_speed() - player.back_speed) < 0.05,
 		"strafe capped at back speed (%.2f)" % player.horizontal_speed())
 	Input.action_release("move_right")
 	Input.action_press("move_back")
-	await _frames(30)
+	await _secs(0.5)
 	_check(absf(player.horizontal_speed() - player.back_speed) < 0.05 and player.velocity.z > 0.0,
 		"backpedal capped at back speed (%.2f)" % player.horizontal_speed())
 	Input.action_release("move_back")
 	Input.action_press("move_forward")
-	await _frames(12)  # ~0.2 s to flip direction fully
+	await _secs(0.2)  # ~0.2 s to flip direction fully
 	_check(player.velocity.z < -player.back_speed, "reverses back→forward within 0.2 s (vz %.2f)" % player.velocity.z)
-	await _frames(20)
+	await _secs(0.333)
 
 	# Jump redirects momentum: running jump keeps ~95 % forward, standing jump goes straight up
 	await _tap("jump")
-	await _frames(2)
+	await _secs(0.033)
 	var expected := player.run_speed * (player.jump_keep_ratio + player.jump_redirect_ratio)
 	_check(absf(player.horizontal_speed() - expected) < 0.15,
 		"running jump speed = keep + redirect (%.2f ≈ %.2f)" % [player.horizontal_speed(), expected])
 	Input.action_release("move_forward")
-	await _frames(90)
+	await _secs(1.5)
 	await _tap("jump")
-	await _frames(2)
+	await _secs(0.033)
 	_check(player.state == Player.State.AIR and player.horizontal_speed() < 0.01, "standing jump goes straight up")
 	Input.action_press("move_right")
-	await _frames(30)
+	await _secs(0.5)
 	_check(player.horizontal_speed() < 2.0, "air control is only a nudge (%.2f m/s after 0.5 s)" % player.horizontal_speed())
 	Input.action_release("move_right")
-	await _frames(40)
+	await _secs(0.667)
 
 	Input.action_press("move_forward")
-	await _frames(20)
+	await _secs(0.333)
 
 	# Dash
 	await _tap("dash")
-	await _frames(3)
+	await _secs(0.05)
 	_check(player.state == Player.State.DASH and player.horizontal_speed() > 18.0, "ground dash")
 
 	# Dash-jump cancel keeps speed
-	await _frames(4)
+	await _secs(0.067)
 	await _tap("jump")
-	await _frames(2)
+	await _secs(0.033)
 	_check(player.state == Player.State.AIR and player.horizontal_speed() > 17.0,
 		"dash-jump keeps speed (%.1f)" % player.horizontal_speed())
 	Input.action_release("move_forward")
-	await _frames(90)
+	await _secs(1.5)
 
 	# Double-tap dash
 	player.teleport(Vector3(0, 1, 0))
-	await _frames(30)
+	await _secs(0.5)
 	await _tap("move_right")
-	await _frames(3)
+	await _secs(0.05)
 	await _tap("move_right")
-	await _frames(2)
+	await _secs(0.033)
 	_check(player.state == Player.State.DASH and player.velocity.x > 15.0, "double-tap dash right")
-	await _frames(40)
+	await _secs(0.667)
 
 	# Unlimited air dashes (original rule): dash left, then right, while airborne.
 	# Start high so both dashes are certainly in the air.
 	player.teleport(Vector3(0, 12, 0))
-	await _frames(2)
+	await _secs(0.033)
 	Input.action_press("move_left")
 	await _tap("dash")
-	await _frames(1)  # simulated presses register one tick late; keep the direction held
+	await _secs(0.017)  # simulated presses register one tick late; keep the direction held
 	Input.action_release("move_left")
-	await _frames(1)
+	await _secs(0.017)
 	var left_ok := player.state == Player.State.DASH and player.velocity.x < -15.0
-	await _frames(int(player.dash_duration * 60) + 1)
+	await _secs(player.dash_duration + 0.02)
 	Input.action_press("move_right")
 	await _tap("dash")
-	await _frames(1)
+	await _secs(0.017)
 	Input.action_release("move_right")
-	await _frames(1)
+	await _secs(0.017)
 	_check(left_ok and player.state == Player.State.DASH and player.velocity.x > 15.0
 		and not player.is_on_floor(), "air dash left then right without landing")
-	await _frames(8)
+	await _secs(0.133)
 	_check(player.velocity.y < -2.0 and not player.is_on_floor(),
 		"air dash falls under gravity, no hovering (vy %.2f)" % player.velocity.y)
-	await _frames(90)
+	await _secs(1.5)
+
+	# --- Item 2: input timing ---
+	_check(Engine.physics_ticks_per_second == 120, "physics runs at 120 Hz")
+
+	# Two full taps inside a single tick still count as a double-tap.
+	player.teleport(Vector3(0, 0.05, 0))
+	await _secs(0.3)
+	_send("move_right", true)
+	_send("move_right", false)
+	_send("move_right", true)
+	_send("move_right", false)
+	await _secs(0.03)
+	_check(player.state == Player.State.DASH and player.velocity.x > 15.0, "double-tap inside one tick is never lost")
+	await _secs(0.6)
+
+	# Two taps too far apart are not a double-tap.
+	await _tap("move_right")
+	await _secs(0.3)
+	await _tap("move_right")
+	await _secs(0.03)
+	_check(player.state != Player.State.DASH, "taps 0.3 s apart don't dash")
+	await _secs(0.4)
+
+	# Jump pressed ~0.2 s before landing still jumps on landing (0.3 s buffer).
+	player.teleport(Vector3(0, 3.0, 0))
+	await _secs(0.3)
+	await _tap("jump")
+	await _secs(0.35)
+	_check(player.state == Player.State.AIR and player.velocity.y > 0.0,
+		"early jump press fires on landing (state %s, vy %.2f)" % [_state(), player.velocity.y])
+	await _wait_for_state(Player.State.GROUND, 2.0)
+	await _secs(0.2)
+
+	# Dash pressed just before the current dash ends fires right after it.
+	Input.action_press("move_forward")
+	await _tap("dash")
+	await _secs(player.dash_duration - 0.06)
+	Input.action_release("move_forward")
+	Input.action_press("move_left")
+	await _tap("dash")
+	await _secs(0.08)
+	_check(player.state == Player.State.DASH and player.velocity.x < -15.0,
+		"dash pressed during a dash chains into the next one (vel %s)" % player.velocity)
+	Input.action_release("move_left")
+	await _wait_for_state(Player.State.GROUND, 2.0)
+	await _secs(0.3)
 
 	# --- Walls (reference rules: you press Space to start, they end in a jump-off) ---
 
@@ -123,53 +169,53 @@ func _run() -> void:
 	# turned 35° toward it, running along it (-Z), then Space.
 	player.rotation.y = deg_to_rad(35.0)
 	player.teleport(Vector3(-19.0, 0.05, -6.0))
-	await _frames(10)
+	await _secs(0.167)
 	Input.action_press("move_forward")
-	await _frames(10)
+	await _secs(0.167)
 	await _tap("jump")
-	await _frames(3)
+	await _secs(0.05)
 	_check(player.state == Player.State.WALL_RUN, "wall run starts with Space at ~35° (state %s)" % _state())
-	await _frames(20)
+	await _secs(0.333)
 	_check(player.state == Player.State.WALL_RUN and player.velocity.z < -6.0 and absf(player.velocity.x) < 1.5,
 		"wall run moves along the wall (vel %s)" % player.velocity)
-	var off := await _wait_for_state(Player.State.AIR, 60)
+	var off := await _wait_for_state(Player.State.AIR, 1.0)
 	_check(off and player.velocity.x > 5.0 and player.velocity.y > 10.0,
 		"wall run ends with an automatic jump-off away from the wall (vel %s)" % player.velocity)
 	await _tap("dash")
-	await _frames(2)
+	await _secs(0.033)
 	_check(player.state != Player.State.DASH, "no dash after a wall jump-off until landing")
 	Input.action_release("move_forward")
-	await _wait_for_state(Player.State.GROUND, 200)
+	await _wait_for_state(Player.State.GROUND, 3.333)
 
 	# Bumping a wall mid-air does NOT start a wall run by itself.
 	player.teleport(Vector3(-19.0, 3.0, -6.0))
 	player.velocity = Vector3(-3.0, 2.0, -5.0)
-	await _frames(20)
+	await _secs(0.333)
 	_check(player.state == Player.State.AIR, "touching a wall in the air without Space doesn't wall-run")
-	await _wait_for_state(Player.State.GROUND, 200)
+	await _wait_for_state(Player.State.GROUND, 3.333)
 
 	# Wall walk: run straight at the tall climb wall (face at z = -19.7), Space, let go → backflip.
 	player.rotation.y = 0.0
 	player.teleport(Vector3(30, 0.05, -18.6))
-	await _frames(10)
+	await _secs(0.167)
 	Input.action_press("move_forward")
-	await _frames(12)
+	await _secs(0.2)
 	await _tap("jump")
-	await _frames(3)
+	await _secs(0.05)
 	_check(player.state == Player.State.WALL_WALK and player.velocity.y > 2.0, "wall walk starts (state %s)" % _state())
 	Input.action_release("move_forward")
-	off = await _wait_for_state(Player.State.AIR, 80)
+	off = await _wait_for_state(Player.State.AIR, 1.333)
 	_check(off and player.velocity.z > 2.0 and player.velocity.y > 10.0,
 		"wall walk ends in a backflip away from the wall (vel %s)" % player.velocity)
-	await _wait_for_state(Player.State.GROUND, 200)
+	await _wait_for_state(Player.State.GROUND, 3.333)
 
 	# Wall walk onto a 3 m ledge (front face at z = -3), holding W the whole time.
 	player.teleport(Vector3(38, 0.05, -1.2))
-	await _frames(10)
+	await _secs(0.167)
 	Input.action_press("move_forward")
-	await _frames(14)
+	await _secs(0.233)
 	await _tap("jump")
-	var landed := await _wait_for_state(Player.State.GROUND, 200, 10)
+	var landed := await _wait_for_state(Player.State.GROUND, 3.333, 0.167)
 	_check(landed and player.global_position.y > 2.9,
 		"wall walk + hold W pops you onto a 3 m ledge (y %.2f)" % player.global_position.y)
 	Input.action_release("move_forward")
@@ -177,12 +223,12 @@ func _run() -> void:
 	# Wall bounce: Space just after touching a wall mid-air.
 	player.teleport(Vector3(30, 3.0, -18.8))
 	player.velocity = Vector3(0, 0, -5)
-	await _frames(8)
+	await _secs(0.133)
 	await _tap("jump")
-	await _frames(2)
+	await _secs(0.033)
 	_check(player.state == Player.State.AIR and player.velocity.y > 12.0 and player.velocity.z > 2.0,
 		"wall bounce: up and away (vel %s)" % player.velocity)
-	await _wait_for_state(Player.State.GROUND, 200)
+	await _wait_for_state(Player.State.GROUND, 3.333)
 
 	print("\n%s (%d failure%s)" % ["PASS" if failures == 0 else "FAIL", failures, "" if failures == 1 else "s"])
 	quit(1 if failures else 0)
@@ -192,23 +238,34 @@ func _state() -> String:
 	return Player.State.keys()[player.state]
 
 
-## Waits until the player is in `s` (after at least `min_frames`). Returns false on timeout.
-func _wait_for_state(s: Player.State, max_frames: int, min_frames := 0) -> bool:
-	for i in max_frames:
+## Waits until the player is in `s` (after at least `min_secs`). Returns false on timeout.
+func _wait_for_state(s: Player.State, max_secs: float, min_secs := 0.0) -> bool:
+	var t := 0.0
+	while t < max_secs:
 		await physics_frame
-		if i >= min_frames and player.state == s:
+		t += 1.0 / Engine.physics_ticks_per_second
+		if t >= min_secs and player.state == s:
 			return true
 	return false
 
 
+## Press and release through the real input pipeline (InputEvents), like a keyboard.
 func _tap(action: String) -> void:
-	Input.action_press(action)
+	_send(action, true)
 	await physics_frame
-	Input.action_release(action)
+	_send(action, false)
 
 
-func _frames(n: int) -> void:
-	for i in n:
+func _send(action: String, pressed: bool) -> void:
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = pressed
+	Input.parse_input_event(ev)
+
+
+## Waits for `t` seconds of simulation time (independent of tick rate).
+func _secs(t: float) -> void:
+	for i in ceili(t * Engine.physics_ticks_per_second):
 		await physics_frame
 
 

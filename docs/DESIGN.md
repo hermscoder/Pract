@@ -30,7 +30,7 @@ Full catalogue and work order: [mechanics/](mechanics/README.md). Values live in
 | Move | Input | Rule |
 |---|---|---|
 | Run | WASD | 6.3 m/s forward, 4.5 m/s strafe/back, camera-relative; the character always faces aim |
-| Jump | Space | 9 m/s up, gravity 25, keeps 50 % speed + 45 % redirected to input, 0.1 s coyote, 0.12 s buffer |
+| Jump | Space | 9 m/s up, gravity 25, keeps 50 % speed + 45 % redirected to input, 0.1 s coyote, 0.3 s buffer |
 | Air control | WASD in air | 5 % nudge below run speed only: committed arcs |
 | Dash | Shift + dir, or double-tap dir | 19 m/s for 0.22 s (retuned in item 3). Unlimited air dashes; each zeroes vertical speed, then gravity applies |
 | Dash-jump | Space during dash (≥ 0.08 s) | Cancels the dash and **keeps full dash speed** (core speed tech) |

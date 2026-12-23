@@ -27,6 +27,7 @@ window/vsync/vsync_mode=0
 
 [physics]
 
+common/physics_ticks_per_second=120
 common/physics_interpolation=true
 
 [rendering]

@@ -13,6 +13,15 @@ signal wall_flipped(kind: WallFlip)
 enum State { GROUND, AIR, WALL_RUN, WALL_WALK, DASH }
 enum WallFlip { SIDE, BACK, POP, BOUNCE }
 
+@export_group("Input")
+## A press stays "live" this long, so pressing slightly early still works.
+## Jump uses the reference's 0.3 s queue.
+@export var jump_buffer_time := 0.3
+## Dash pressed during another dash (or before it's allowed) fires as soon as it can.
+@export var dash_buffer_time := 0.1
+## Double-tap: press → release → press within this time (reference: 0.2 s).
+@export var double_tap_window := 0.2
+
 @export_group("Run")
 ## Speed when moving within forward_cone_deg of where you face.
 @export var run_speed := 6.3
@@ -37,7 +46,6 @@ enum WallFlip { SIDE, BACK, POP, BOUNCE }
 @export var air_control := 0.05
 @export var max_fall_speed := 30.0
 @export var coyote_time := 0.1
-@export var jump_buffer_time := 0.12
 
 @export_group("Wall run (side)")
 ## Facing must be turned this many degrees toward the wall (min..max). ~45° works.
@@ -101,7 +109,6 @@ enum WallFlip { SIDE, BACK, POP, BOUNCE }
 @export var dash_exit_speed := 11.0
 ## Earliest time into a dash that a jump may cancel it (keeps dash speed).
 @export var dash_jump_cancel_time := 0.08
-@export var double_tap_window := 0.22
 
 var state: State = State.AIR
 var state_time := 0.0
@@ -117,8 +124,9 @@ var wall_run_dir := Vector3.ZERO
 var wall_jump_lock := false
 
 var _coyote := 0.0
-var _jump_buffer := 0.0
 var _dash_cooldown := 0.0
+## Simulation time each action was last pressed (buffered inputs).
+var _pressed_at := {"jump": -INF, "dash": -INF}
 var _dash_request := Vector3.ZERO
 var _dash_dir := Vector3.ZERO
 var _clock := 0.0
@@ -194,31 +202,45 @@ func teleport(pos: Vector3) -> void:
 
 func _read_input(delta: float) -> void:
 	_clock += delta
-	var yaw := rotation.y
 	if camera_rig:
-		yaw = camera_rig.yaw
-	rotation.y = yaw
-	var yaw_basis := Basis(Vector3.UP, yaw)
+		rotation.y = camera_rig.yaw
+	wish_dir = _input_dir_now()
 
-	var iv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	wish_dir = yaw_basis * Vector3(iv.x, 0.0, iv.y)
-
-	_jump_buffer = maxf(_jump_buffer - delta, 0.0)
 	_coyote = maxf(_coyote - delta, 0.0)
 	_dash_cooldown = maxf(_dash_cooldown - delta, 0.0)
-	if Input.is_action_just_pressed("jump"):
-		_jump_buffer = jump_buffer_time
 
-	# Dash: Shift + direction, or double-tap a direction.
-	if Input.is_action_just_pressed("dash"):
-		_dash_request = wish_dir.normalized() if wish_dir != Vector3.ZERO else _facing()
+
+## Presses come in as events the moment they happen, not polled once per tick,
+## so taps between ticks (or two taps inside one tick) are never lost.
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_echo() or not event.is_pressed():
+		return
+	if event.is_action_pressed("jump"):
+		_pressed_at["jump"] = _clock
+	if event.is_action_pressed("dash"):
+		var dir := _input_dir_now()
+		_queue_dash(dir if dir != Vector3.ZERO else _facing())
 	for action: String in TAP_DIRS:
-		if Input.is_action_just_pressed(action):
-			if _clock - _last_tap.get(action, -10.0) <= double_tap_window:
-				_dash_request = yaw_basis * TAP_DIRS[action]
-				_last_tap[action] = -10.0
+		if event.is_action_pressed(action):
+			if _clock - _last_tap.get(action, -INF) <= double_tap_window:
+				_queue_dash(_yaw_basis() * TAP_DIRS[action])
+				_last_tap[action] = -INF
 			else:
 				_last_tap[action] = _clock
+
+
+func _queue_dash(dir: Vector3) -> void:
+	_dash_request = dir
+	_pressed_at["dash"] = _clock
+
+
+func _buffered(action: String) -> bool:
+	var window := jump_buffer_time if action == "jump" else dash_buffer_time
+	return _clock - _pressed_at[action] <= window
+
+
+func _consume(action: String) -> void:
+	_pressed_at[action] = -INF
 
 
 # --- States ----------------------------------------------------------------
@@ -258,7 +280,7 @@ func _state_wall_run(delta: float) -> void:
 	velocity = wall_run_dir * wall_run_speed - wall_normal * 1.0  # slight hug
 	velocity.y = vy
 
-	if (_jump_buffer > 0.0 and state_time >= wall_jump_min_time) or state_time >= wall_run_duration:
+	if (_buffered("jump") and state_time >= wall_jump_min_time) or state_time >= wall_run_duration:
 		_wall_jump_off()
 		return
 	if state_time >= wall_check_grace:
@@ -272,7 +294,7 @@ func _state_wall_run(delta: float) -> void:
 
 func _state_wall_walk(_delta: float) -> void:
 	velocity = -wall_normal * 0.5 + Vector3.UP * wall_walk_speed
-	if (_jump_buffer > 0.0 and state_time >= wall_jump_min_time) or state_time >= wall_walk_duration:
+	if (_buffered("jump") and state_time >= wall_jump_min_time) or state_time >= wall_walk_duration:
 		_wall_jump_off()
 		return
 	if state_time >= wall_check_grace:
@@ -288,11 +310,11 @@ func _state_dash(delta: float) -> void:
 	# applies normally. Air dashes are unlimited, so they must not hold altitude.
 	velocity.y = maxf(velocity.y - gravity * delta, -max_fall_speed)
 
-	if _jump_buffer > 0.0 and state_time >= dash_jump_cancel_time:
+	if _buffered("jump") and state_time >= dash_jump_cancel_time:
 		if is_on_floor():
 			# Dash-jump cancel: keeps full dash speed. Core speed tech.
 			velocity.y = jump_velocity
-			_jump_buffer = 0.0
+			_consume("jump")
 			_set_state(State.AIR)
 			return
 		if _try_wall_bounce():
@@ -332,7 +354,7 @@ func _after_move() -> void:
 ## Space pressed: wall walk, wall run, wall bounce, or a normal jump,
 ## in the reference's priority order.
 func _try_jump() -> void:
-	if _jump_buffer <= 0.0:
+	if not _buffered("jump"):
 		return
 	var grounded := state == State.GROUND
 	if grounded and _try_wall_walk():
@@ -346,7 +368,7 @@ func _try_jump() -> void:
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
 	hv = hv * jump_keep_ratio + wish_dir.normalized() * hv.length() * jump_redirect_ratio
 	velocity = Vector3(hv.x, jump_velocity, hv.z)
-	_jump_buffer = 0.0
+	_consume("jump")
 	_coyote = 0.0
 	_set_state(State.AIR)
 
@@ -365,7 +387,7 @@ func _try_wall_walk() -> bool:
 		return false
 	wall_normal = n
 	velocity = Vector3.ZERO
-	_jump_buffer = 0.0
+	_consume("jump")
 	_set_state(State.WALL_WALK)
 	return true
 
@@ -402,7 +424,7 @@ func _try_wall_run(from_ground: bool) -> bool:
 		wall_run_dir = t
 		velocity = t * wall_run_speed
 		velocity.y = wall_run_ground_hop if from_ground else maxf(velocity.y, 0.0)
-		_jump_buffer = 0.0
+		_consume("jump")
 		_set_state(State.WALL_RUN)
 		return true
 	return false
@@ -421,7 +443,7 @@ func _wall_jump_off(reached_top := false) -> void:
 		else:
 			kind = WallFlip.BACK
 			velocity = wall_normal * wall_flip_back + Vector3.UP * wall_flip_up
-	_jump_buffer = 0.0
+	_consume("jump")
 	wall_jump_lock = true
 	_set_state(State.AIR)
 	wall_flipped.emit(kind)
@@ -443,7 +465,7 @@ func _try_wall_bounce() -> bool:
 	velocity = v
 	wall_normal = n
 	_last_bounce_time = _clock
-	_jump_buffer = 0.0
+	_consume("jump")
 	wall_jump_lock = true
 	_set_state(State.AIR)
 	wall_flipped.emit(WallFlip.BOUNCE)
@@ -451,15 +473,15 @@ func _try_wall_bounce() -> bool:
 
 
 func _try_dash() -> void:
-	if _dash_request == Vector3.ZERO:
+	if not _buffered("dash"):
 		return
-	var dir := _dash_request
-	_dash_request = Vector3.ZERO
+	# Not allowed yet: leave it buffered; it fires the moment it becomes legal.
 	if _dash_cooldown > 0.0 or wall_jump_lock:
 		return
 	if state == State.WALL_RUN or state == State.WALL_WALK:
 		return  # reference: no tumbling while on a wall
-	_dash_dir = Vector3(dir.x, 0.0, dir.z).normalized()
+	_consume("dash")
+	_dash_dir = Vector3(_dash_request.x, 0.0, _dash_request.z).normalized()
 	velocity.y = 0.0
 	_set_state(State.DASH)
 
@@ -501,7 +523,17 @@ func _follow_wall(n: Vector3) -> void:
 # --- Helpers ---------------------------------------------------------------
 
 func _facing() -> Vector3:
-	return Basis(Vector3.UP, rotation.y) * Vector3.FORWARD
+	return _yaw_basis() * Vector3.FORWARD
+
+
+func _yaw_basis() -> Basis:
+	return Basis(Vector3.UP, camera_rig.yaw if camera_rig else rotation.y)
+
+
+## Movement input direction right now (used by events between ticks).
+func _input_dir_now() -> Vector3:
+	var iv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	return (_yaw_basis() * Vector3(iv.x, 0.0, iv.y)).normalized()
 
 
 func _flat(v: Vector3) -> Vector3:
