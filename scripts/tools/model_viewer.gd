@@ -19,7 +19,7 @@ var _poll := 0.0
 
 var _cam: Camera3D
 var _pivot := Vector3(0, 0.6, 0)
-var _yaw := 0.6
+var _yaw := PI + 0.5   # start in front: models face -Z (Godot forward)
 var _pitch := -0.25
 var _dist := 2.0
 var _capsule: MeshInstance3D
