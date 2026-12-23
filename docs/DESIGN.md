@@ -17,8 +17,8 @@ skill-based duel games; everything else (name, world, characters, art) is our ow
 ## Scope: v1 = M4
 | Milestone | Content | Status |
 |---|---|---|
-| M1 | Movement sandbox (offline): run, jump, wall run, wall climb, wall jump, dash, dash-jump | **in progress** |
-| M2 | Combat vs dummy: sword (slash, block, charged slash), one gun, cancel system | |
+| M1 | Movement sandbox (offline): run, jump, tumble, wall run, wall walk, wall jump | **done** (wall moves and feel playtested) |
+| M2 | Combat vs dummy: sword (combo, guard, charge, massive, uppercut), guns, cancel system, K-style, butterfly | **mechanics done, needs playtest**; next: health, damage on players, blocking that stops hits |
 | M3 | 1v1 online: server authority, prediction, lag compensation | |
 | M4 | One arena, deathmatch, basic lobby → **v1 / Steam demo** | |
 

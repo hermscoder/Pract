@@ -13,6 +13,9 @@ signal wall_flipped(kind: WallFlip)
 enum State { GROUND, AIR, WALL_RUN, WALL_WALK, DASH }
 enum WallFlip { SIDE, BACK, POP, BOUNCE }
 
+## Character model; empty = auto-load res://assets/characters/player.* or use the capsule.
+@export var model_scene: PackedScene
+
 @export_group("Input")
 ## A press stays "live" this long, so pressing slightly early still works.
 ## Jump uses the reference's 0.3 s queue.
@@ -135,7 +138,8 @@ var _last_tap := {}
 var _wall_contact_time := -10.0
 var _wall_contact_normal := Vector3.ZERO
 var _last_bounce_time := -10.0
-var _visual: PlayerVisual
+## The look (capsule or plugged-in model).
+var visual: PlayerVisual
 ## Combat layer (actions, weapons, hits). Movement asks it what's allowed.
 var combat: PlayerCombat
 ## True while the current dash is a gun roll rather than a sword tumble.
@@ -163,9 +167,10 @@ func _ready() -> void:
 	combat.player = self
 	add_child(combat)
 
-	_visual = PlayerVisual.new()
-	_visual.player = self
-	add_child(_visual)
+	visual = PlayerVisual.new()
+	visual.player = self
+	visual.model_scene = model_scene
+	add_child(visual)
 
 	floor_snap_length = 0.3
 	floor_max_angle = deg_to_rad(46.0)

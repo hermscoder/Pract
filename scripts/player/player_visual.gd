@@ -1,8 +1,27 @@
 class_name PlayerVisual
 extends Node3D
-## Placeholder body that shows what the movement is doing: leaning into wall
-## runs, running up walls, and flipping off them. Purely cosmetic; it never
-## affects collision. Replaced by a rigged character later.
+## The player's look. Purely cosmetic; never affects collision or gameplay.
+##
+## Without a model: a placeholder capsule with procedural poses (wall-run lean,
+## flips, tumble rolls, sword swings).
+## With a model: drop it at res://assets/characters/player.glb (or .gltf/.tscn)
+## and it replaces the capsule; animations play by the names in
+## docs/ANIMATION_CONTRACT.md, retimed to match gameplay.
+
+const MODEL_PATHS := ["res://assets/characters/player.tscn",
+	"res://assets/characters/player.glb", "res://assets/characters/player.gltf"]
+## Bones the weapon placeholders attach to, if the model has no weapons of its own.
+const HAND_BONES := ["hand_r", "hand.R", "RightHand", "mixamorig:RightHand", "Hand_R"]
+
+## Character model. Empty = look in MODEL_PATHS, else use the capsule.
+@export var model_scene: PackedScene
+## glTF models face +Z; Pract's forward is -Z, so they're turned around.
+@export var model_faces_plus_z := true
+## Lean / flip / roll the whole body procedurally. On for the capsule; off by
+## default with a model (its animations should do this).
+@export var procedural_poses := true
+## Blend time between animations.
+@export var anim_blend := 0.08
 
 @export var wall_run_tilt_deg := 60.0
 @export var wall_walk_lean_deg := 20.0
@@ -17,6 +36,13 @@ var _hand: Node3D       # weapon pivot, at the right hand
 var _sword: MeshInstance3D
 var _gun: MeshInstance3D
 var _blade_mat := StandardMaterial3D.new()
+
+var _model: Node3D
+var _anim: AnimationPlayer
+var _current_anim: StringName = &""
+var _restart_anim := false
+var _flip_anim: StringName = &""
+var _placeholder_body: Array[Node3D] = []
 
 var _flip_t := -1.0
 var _flip_len := 0.6
@@ -33,12 +59,104 @@ func _ready() -> void:
 	player.wall_flipped.connect(_on_wall_flipped)
 	player.state_changed.connect(_on_state_changed)
 	player.combat.shot_fired.connect(_on_shot_fired)
+	player.combat.action_started.connect(func(_a: StringName) -> void: _restart_anim = true)
+	if model_scene == null:
+		for path: String in MODEL_PATHS:
+			if ResourceLoader.exists(path):
+				model_scene = load(path)
+				break
+	if model_scene:
+		_load_model()
+
+
+## Name of the clip playing now ("" without a model). Handy for tests and debugging.
+func current_animation() -> StringName:
+	return _current_anim
+
+
+func _load_model() -> void:
+	_model = model_scene.instantiate() as Node3D
+	_model.position = Vector3(0.0, -0.9, 0.0)  # model origin at the feet
+	if model_faces_plus_z:
+		_model.rotation.y = PI
+	add_child(_model)
+	for n in _placeholder_body:
+		n.visible = false
+	procedural_poses = false
+	_anim = _find_anim_player(_model)
+	var skeleton := _find_skeleton(_model)
+	if skeleton:
+		for bone: String in HAND_BONES:
+			if skeleton.find_bone(bone) >= 0:
+				var attach := BoneAttachment3D.new()
+				attach.bone_name = bone
+				skeleton.add_child(attach)
+				_hand.reparent(attach, false)
+				_hand.transform = Transform3D.IDENTITY
+				break
+
+
+func _find_anim_player(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n
+	for child in n.get_children():
+		var found := _find_anim_player(child)
+		if found:
+			return found
+	return null
+
+
+func _find_skeleton(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n
+	for child in n.get_children():
+		var found := _find_skeleton(child)
+		if found:
+			return found
+	return null
+
+
+func _update_animation() -> void:
+	if player.state != Player.State.AIR:
+		_flip_anim = &""
+	var want := AnimationContract.resolve(player, _flip_anim)
+	var clip: StringName = &""
+	for n: StringName in want["names"]:
+		if _anim.has_animation(n):
+			clip = n
+			break
+	if clip == &"":
+		clip = &"idle" if _anim.has_animation(&"idle") else &""
+	if clip == &"":
+		return
+	if clip == _current_anim and not _restart_anim:
+		return
+	_restart_anim = false
+	_current_anim = clip
+	var a := _anim.get_animation(clip)
+	a.loop_mode = Animation.LOOP_LINEAR if want["loop"] else Animation.LOOP_NONE
+	var speed := 1.0
+	var dur: float = want["duration"]
+	if dur > 0.0 and a.length > 0.0 and not want["loop"]:
+		speed = a.length / dur  # retime the clip to the gameplay length
+	_anim.play(clip, anim_blend, speed)
+	if _anim.current_animation == String(clip):
+		_anim.seek(0.0, true)
 
 
 func _process(delta: float) -> void:
 	var xf := player.get_global_transform_interpolated()
 	global_position = xf.origin + Vector3.UP * 0.9
-	_pose_weapon(delta)
+	if _anim:
+		_update_animation()
+	if _model:
+		_sword.visible = player.combat.weapon().kind == Weapon.Kind.SWORD
+		_gun.visible = not _sword.visible
+	else:
+		_pose_weapon(delta)
+	if not procedural_poses:
+		basis = Basis(Vector3.UP, player.rotation.y)
+		return
 
 	if _flip_t >= 0.0:
 		_flip_t += delta
@@ -154,6 +272,17 @@ func _on_wall_flipped(kind: Player.WallFlip) -> void:
 	var n := player.wall_normal
 	match kind:
 		Player.WallFlip.SIDE:
+			var right := player.wall_run_dir.cross(Vector3.UP)
+			_flip_anim = &"wall_flip_right" if n.dot(right) < 0.0 else &"wall_flip_left"
+		Player.WallFlip.BACK:
+			_flip_anim = &"wall_flip_back"
+		Player.WallFlip.POP:
+			_flip_anim = &"wall_pop"
+		Player.WallFlip.BOUNCE:
+			_flip_anim = &"wall_bounce"
+	_restart_anim = true
+	match kind:
+		Player.WallFlip.SIDE:
 			# Cartwheel off the wall around the running direction.
 			var f := player.wall_run_dir
 			_start_flip(f, Basis.looking_at(f, Vector3.UP), n,
@@ -226,3 +355,4 @@ func _add_mesh(mesh: Mesh, mat: Material, pos: Vector3) -> void:
 	mi.material_override = mat
 	mi.position = pos
 	add_child(mi)
+	_placeholder_body.append(mi)
