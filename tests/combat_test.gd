@@ -1,0 +1,139 @@
+extends "res://tests/harness.gd"
+## Headless combat tests: cancel table, slash, guard, techs.
+## Run: godot --headless --path . -s tests/combat_test.gd
+
+var dummy: TrainingDummy
+
+
+func _run() -> void:
+	setup_world()
+	dummy = TrainingDummy.new()
+	dummy.refill_delay = 1000.0
+	root.add_child(dummy)
+
+	await _item7_cancel_table()
+	await _item8_slash_and_guard()
+	finish()
+
+
+# --- Item 7 -------------------------------------------------------------------
+
+func _item7_cancel_table() -> void:
+	_check(Moves.can_cancel(&"dash", &"slash", 0.3), "table: a slash may end a tumble")
+	_check(Moves.can_cancel(&"slash1", &"guard", 0.05), "table: guard within 0.1 s of the first slash")
+	_check(not Moves.can_cancel(&"slash1", &"guard", 0.15), "table: no guard 0.15 s into the first slash")
+	_check(not Moves.can_cancel(&"slash2", &"guard", 0.05), "table: no guard from later combo hits")
+	_check(Moves.can_cancel(&"guard_end", &"dash", 0.1), "table: tumble once guard has ended")
+
+
+# --- Item 8 -------------------------------------------------------------------
+
+func _reset(dummy_at := Vector3(0, 0.1, -1.8)) -> void:
+	player.rotation.y = 0.0
+	player.teleport(Vector3(0, 0.05, 0))
+	dummy.global_position = dummy_at
+	dummy.velocity = Vector3.ZERO
+	await _secs(0.4)
+	dummy.health = dummy.max_health
+	dummy.hits_taken = 0
+
+
+func _item8_slash_and_guard() -> void:
+	# Ground slash: freezes you and hits what's in front after its hit time.
+	await _reset()
+	Input.action_press("move_forward")
+	await _secs(0.1)
+	await _tap("attack")
+	await _secs(0.03)
+	_check(player.combat.action == &"slash1", "LMB starts slash 1 (action %s)" % player.combat.action)
+	_check(player.horizontal_speed() < 0.01, "slashing freezes movement (speed %.2f)" % player.horizontal_speed())
+	await _secs(0.12)
+	_check(dummy.hits_taken == 1 and dummy.health == dummy.max_health - 10,
+		"slash 1 hits the dummy for 10 (hits %d, hp %d)" % [dummy.hits_taken, dummy.health])
+	Input.action_release("move_forward")
+	await _wait_combat_idle(1.0)
+
+	# Four quick presses: full combo, then recovery, then idle.
+	await _reset()
+	var seen := {}
+	for i in 4:
+		await _tap("attack")
+		for k in 30:
+			await physics_frame
+			seen[player.combat.action] = true
+	_check(seen.has(&"slash1") and seen.has(&"slash2") and seen.has(&"slash3") and seen.has(&"slash4"),
+		"four presses chain slash 1→4 (%s)" % [seen.keys()])
+	var idle := await _wait_combat_idle(1.5)
+	_check(idle and dummy.hits_taken == 4, "combo ends in recovery, then idle; 4 hits landed (%d)" % dummy.hits_taken)
+
+	# A slash ends a tumble (K-style step 1).
+	await _reset(Vector3(0, 0.1, -12))
+	await _tap("dash")
+	await _secs(0.15)
+	_check(player.state == Player.State.DASH, "tumbling")
+	await _tap("attack")
+	await _secs(0.02)
+	_check(player.state != Player.State.DASH and player.combat.action == &"slash1",
+		"slash cancels the tumble (state %s, action %s)" % [_state(), player.combat.action])
+	await _wait_combat_idle(1.0)
+
+	# Guard: slash, then RMB within 0.1 s while holding LMB. No damage from the cancelled slash.
+	await _reset()
+	_send("attack", true)
+	await _secs(0.05)
+	_send("secondary", true)
+	await _secs(0.03)
+	_check(player.combat.action == &"guard", "slash → RMB within 0.1 s = guard (action %s)" % player.combat.action)
+	await _secs(0.3)
+	_check(dummy.hits_taken == 0, "a slash cancelled before its hit does no damage (hits %d)" % dummy.hits_taken)
+	_send("secondary", false)
+	await _secs(0.02)
+	_check(player.combat.action == &"guard_end", "releasing ends the guard")
+	_send("attack", false)
+	await _wait_combat_idle(0.5)
+
+	# Too late: RMB 0.2 s after the slash doesn't guard.
+	await _reset()
+	_send("attack", true)
+	await _secs(0.2)
+	_send("secondary", true)
+	await _secs(0.03)
+	_check(player.combat.action != &"guard", "RMB 0.2 s after a slash doesn't guard")
+	_send("secondary", false)
+	_send("attack", false)
+	await _wait_combat_idle(1.0)
+
+	# Guard key: walk and guard at the same time.
+	await _reset()
+	_send("guard", true)
+	await _secs(0.05)
+	Input.action_press("move_forward")
+	await _secs(0.3)
+	_check(player.combat.action == &"guard" and player.horizontal_speed() > 4.0,
+		"E guards, and you can walk while guarding (speed %.2f)" % player.horizontal_speed())
+	Input.action_release("move_forward")
+	_send("guard", false)
+	await _wait_combat_idle(0.5)
+
+	# Jump slash: airborne, no freeze.
+	await _reset(Vector3(0, 0.1, -12))
+	await _tap("jump")
+	await _secs(0.12)
+	await _tap("attack")
+	await _secs(0.03)
+	var vy1 := player.velocity.y
+	await _secs(0.05)
+	_check(player.combat.action == &"jump_slash" and player.velocity.y < vy1,
+		"airborne slash = jump slash, gravity still applies (action %s)" % player.combat.action)
+	await _wait_for_state(Player.State.GROUND, 2.0)
+	await _wait_combat_idle(1.0)
+
+
+func _wait_combat_idle(max_secs: float) -> bool:
+	var t := 0.0
+	while t < max_secs:
+		await physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+		if player.combat.action == &"":
+			return true
+	return false

@@ -1,0 +1,255 @@
+class_name PlayerCombat
+extends Node
+## Combat layer: the current action (slash, guard, …), weapons, and hits.
+## Timings and cancel rules come from Moves (scripts/player/moves.gd).
+## Movement (player.gd) asks this node whether it may move, jump or dash.
+
+signal action_started(action: StringName)
+signal action_ended(action: StringName)
+signal hit_landed(target: Node, info: Dictionary)
+signal weapon_changed(weapon: Weapon)
+
+var player: Player
+## Current action ("" = none). See Moves.ACTIONS for the list.
+var action: StringName = &""
+var action_time := 0.0
+## Ground combo step, 1..4 while slashing.
+var combo := 0
+var loadout: Array[Weapon] = [Weapon.sword(), Weapon.shotgun(), Weapon.revolver()]
+var slot := 0
+## Charged (next slash is a massive) until this simulation time.
+var charged_until := -INF
+
+var _held := {"attack": false, "secondary": false, "guard": false}
+var _pressed_at := {"attack": -INF, "secondary": -INF, "guard": -INF}
+## Buttons pressed since the last tick.
+var _fresh := {}
+var _first_slash_at := -INF
+var _uppercut_at := -INF
+var _jump_slash_ready_at := -INF
+var _guard_by_key := false
+var _hit_done := false
+var _enter_charge := false
+
+const SWORD_LOCKED := [&"guard", &"guard_end", &"uppercut", &"slash_return", &"charge",
+	&"charged_slash", &"air_massive", &"air_massive_land", &"jump_slash"]
+
+
+func weapon() -> Weapon:
+	return loadout[slot]
+
+
+func is_charged() -> bool:
+	return player.now() < charged_until
+
+
+# --- Queries used by movement ------------------------------------------------
+
+func freezes() -> bool:
+	return Moves.flag(action, "freeze")
+
+
+func blocks_move() -> bool:
+	return Moves.flag(action, "no_move")
+
+
+func blocks_jump() -> bool:
+	return Moves.flag(action, "no_jump")
+
+
+func is_guarding() -> bool:
+	return action == &"guard"
+
+
+func allows_dash() -> bool:
+	return action == &"" or Moves.flag(action, "dash_ok") \
+		or Moves.can_cancel(action, &"dash", action_time)
+
+
+# --- Input -------------------------------------------------------------------
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_echo():
+		return
+	for a: String in _held:
+		if event.is_action(a):
+			var down := event.is_pressed()
+			if down and not _held[a]:
+				_pressed_at[a] = player.now()
+				_fresh[a] = true
+			_held[a] = down
+
+
+func _buffered_attack() -> bool:
+	return player.now() - _pressed_at["attack"] <= Moves.SLASH_QUEUE_TIME
+
+
+func _consume_attack() -> void:
+	_pressed_at["attack"] = -INF
+
+
+# --- Tick (called by the player every physics tick, before movement) ---------
+
+func tick(delta: float) -> void:
+	if action != &"":
+		action_time += delta
+	_update_action()
+	_try_guard()
+	if weapon().kind == Weapon.Kind.SWORD:
+		_try_slash()
+	_process_hit()
+	_fresh.clear()
+
+
+func _update_action() -> void:
+	var t := Moves.timing(action)
+	var duration: float = t.get("duration", 0.0)
+	match action:
+		&"":
+			pass
+		&"slash1", &"slash2", &"slash3", &"slash4":
+			if action_time >= duration:
+				_finish_slash()
+		&"guard":
+			var released: bool = (not _held["guard"]) if _guard_by_key \
+				else not (_held["attack"] and _held["secondary"])
+			if released or action_time >= Moves.GUARD_MAX_TIME:
+				_start(&"guard_end")
+		&"slash_return":
+			if action_time >= duration:
+				combo = 0
+				_end()
+		_:
+			if duration > 0.0 and action_time >= duration:
+				_end()
+
+
+func _finish_slash() -> void:
+	if combo == 1 and _enter_charge and _held["attack"]:
+		_start(&"charge")
+	elif combo < 4 and _buffered_attack():
+		_try_slash()  # chain straight into the next hit
+	else:
+		_start(&"slash_return")
+
+
+func _try_slash() -> void:
+	if not _buffered_attack():
+		return
+	if action in SWORD_LOCKED:
+		return  # stays buffered (ref: no slash during these)
+	if String(action).begins_with("slash") and action_time < Moves.timing(action)["duration"]:
+		return  # wait for this hit to finish; the press stays queued
+	if player.is_dashing() and not Moves.can_cancel(&"dash", &"slash", player.state_time):
+		return
+
+	var airborne := not player.is_on_floor() and (
+		player.velocity.y > Moves.JUMP_SLASH_RISING_SPEED
+		or player.height_above_floor() > Moves.JUMP_SLASH_MIN_HEIGHT)
+	if airborne:
+		if player.now() < _jump_slash_ready_at:
+			return
+		_consume_attack()
+		_jump_slash_ready_at = player.now() + Moves.JUMP_SLASH_COOLDOWN
+		player.end_dash()
+		player.end_wall_move()
+		player.wall_jump_lock = false  # (ref) a slash re-enables tumbling after a wall jump
+		combo = 0
+		_start(&"jump_slash")
+		return
+
+	_consume_attack()
+	var continuing := String(action).begins_with("slash") and action != &"slash_return"
+	combo = (combo % 4) + 1 if continuing else 1
+	player.end_dash()
+	_start(StringName("slash%d" % combo))
+	if combo == 1:
+		_first_slash_at = player.now()
+		_enter_charge = true
+
+
+func _try_guard() -> void:
+	if action == &"guard" or weapon().kind != Weapon.Kind.SWORD:
+		return
+	if player.is_dashing() or player.is_on_wall_move() or player.wall_jump_lock:
+		return  # (ref) no guard while tumbling, on a wall, or after a wall jump
+	if action in [&"charged_slash", &"air_massive", &"air_massive_land", &"guard_end"]:
+		return
+
+	var by_key: bool = _fresh.has("guard")
+	var both: bool = _held["attack"] and _held["secondary"] \
+		and (_fresh.has("attack") or _fresh.has("secondary"))
+	var together := absf(_pressed_at["attack"] - _pressed_at["secondary"]) <= Moves.GUARD_TOGETHER_WINDOW
+	if not by_key and not both:
+		return
+
+	var allowed := false
+	if action == &"" or action == &"charge":
+		allowed = by_key or together
+	elif Moves.can_cancel(action, &"guard", action_time):
+		allowed = by_key or together or action == &"slash1" or action == &"uppercut" \
+			or action == &"slash_return"
+	if not allowed:
+		return
+
+	_guard_by_key = by_key
+	_consume_attack()  # (ref) guarding drops the queued slash
+	combo = 0
+	_start(&"guard")
+
+
+# --- Hits --------------------------------------------------------------------
+
+func _process_hit() -> void:
+	var window: Array = Moves.timing(action).get("hit", [])
+	if window.is_empty() or _hit_done or action_time < window[0]:
+		return
+	_hit_done = true
+	match action:
+		&"slash1", &"slash2", &"slash3", &"slash4", &"jump_slash":
+			var dmg: int = weapon().slash_damage[clampi(combo - 1, 0, 3)]
+			_melee_box(weapon().slash_range, {damage = dmg, kind = &"slash", knockback = 2.0})
+
+
+func _melee_box(reach: float, info: Dictionary) -> void:
+	var f := player.facing()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.6, 1.8, reach)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.transform = Transform3D(Basis.looking_at(f, Vector3.UP),
+		player.global_position + Vector3.UP * 0.9 + f * reach * 0.5)
+	q.exclude = [player.get_rid()]
+	_deliver(q, info, f)
+
+
+func _deliver(q: PhysicsShapeQueryParameters3D, info: Dictionary, dir: Vector3) -> void:
+	info["attacker"] = player
+	info["dir"] = dir
+	var seen := {}
+	for r: Dictionary in player.get_world_3d().direct_space_state.intersect_shape(q, 16):
+		var target: Object = r["collider"]
+		if seen.has(target) or not (target is Node) or not (target as Node).is_in_group(&"damageable"):
+			continue
+		seen[target] = true
+		if target.has_method(&"take_hit"):
+			target.take_hit(info)
+		hit_landed.emit(target, info)
+
+
+# --- Action bookkeeping ------------------------------------------------------
+
+func _start(a: StringName) -> void:
+	if action != &"":
+		action_ended.emit(action)
+	action = a
+	action_time = 0.0
+	_hit_done = false
+	action_started.emit(a)
+
+
+func _end() -> void:
+	if action != &"":
+		action_ended.emit(action)
+	action = &""
+	action_time = 0.0

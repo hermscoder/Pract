@@ -52,6 +52,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
+## Ray from the camera through the crosshair: [origin, direction].
+func aim_ray() -> Array[Vector3]:
+	return [_camera.global_position, -_camera.global_basis.z]
+
+
 func _process(_delta: float) -> void:
 	if target:
 		global_position = target.get_global_transform_interpolated().origin + Vector3.UP * height

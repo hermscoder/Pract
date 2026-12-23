@@ -136,6 +136,10 @@ var _wall_contact_time := -10.0
 var _wall_contact_normal := Vector3.ZERO
 var _last_bounce_time := -10.0
 var _visual: PlayerVisual
+## Combat layer (actions, weapons, hits). Movement asks it what's allowed.
+var combat: PlayerCombat
+## True while the current dash is a gun roll rather than a sword tumble.
+var dash_is_roll := false
 
 const TAP_DIRS := {
 	"move_forward": Vector3(0, 0, -1),
@@ -154,6 +158,11 @@ func _ready() -> void:
 	col.position.y = 0.9
 	add_child(col)
 
+	combat = PlayerCombat.new()
+	combat.name = "Combat"
+	combat.player = self
+	add_child(combat)
+
 	_visual = PlayerVisual.new()
 	_visual.player = self
 	add_child(_visual)
@@ -166,15 +175,23 @@ func _physics_process(delta: float) -> void:
 	_read_input(delta)
 	state_time += delta
 
+	combat.tick(delta)
+
 	if state != State.DASH:
 		_try_dash()
 
-	match state:
-		State.GROUND: _state_ground(delta)
-		State.AIR: _state_air(delta)
-		State.WALL_RUN: _state_wall_run(delta)
-		State.WALL_WALK: _state_wall_walk(delta)
-		State.DASH: _state_dash(delta)
+	if combat.freezes():
+		# (ref) slashing stops you dead, even mid-air: no velocity, no gravity.
+		velocity = Vector3(0.0, -0.1 if state == State.GROUND else 0.0, 0.0)
+	else:
+		if combat.blocks_move():
+			wish_dir = Vector3.ZERO
+		match state:
+			State.GROUND: _state_ground(delta)
+			State.AIR: _state_air(delta)
+			State.WALL_RUN: _state_wall_run(delta)
+			State.WALL_WALK: _state_wall_walk(delta)
+			State.DASH: _state_dash(delta)
 
 	var intended := Vector3(velocity.x, 0.0, velocity.z).limit_length(max_horizontal_speed)
 	velocity.x = intended.x
@@ -187,6 +204,52 @@ func _physics_process(delta: float) -> void:
 		velocity.x = intended.x
 		velocity.z = intended.z
 	_after_move()
+
+
+func now() -> float:
+	return _clock
+
+
+## Direction of the current (or last) tumble/roll.
+func dash_dir() -> Vector3:
+	return _dash_dir
+
+
+func is_dashing() -> bool:
+	return state == State.DASH
+
+
+func is_on_wall_move() -> bool:
+	return state == State.WALL_RUN or state == State.WALL_WALK
+
+
+func facing() -> Vector3:
+	return _facing()
+
+
+## Ends a tumble early (a slash cancels it). Speed is kept; a ground slash
+## then freezes you anyway.
+func end_dash() -> void:
+	if state == State.DASH:
+		_set_state(State.GROUND if is_on_floor() else State.AIR)
+
+
+## Drops off a wall run / wall walk without a jump (slashing on a wall).
+func end_wall_move() -> void:
+	if is_on_wall_move():
+		_set_state(State.AIR)
+
+
+func height_above_floor() -> float:
+	var hit := _ray(global_position + Vector3.UP * 0.05, Vector3.DOWN, 20.0)
+	return 20.0 if hit.is_empty() else global_position.y - (hit["position"] as Vector3).y
+
+
+## Aim ray: from the camera through the crosshair, or straight ahead without one.
+func aim_ray() -> Array[Vector3]:
+	if camera_rig and camera_rig.has_method(&"aim_ray"):
+		return camera_rig.aim_ray()
+	return [global_position + Vector3.UP * 1.5, _facing()]
 
 
 func horizontal_speed() -> float:
@@ -345,15 +408,17 @@ func _after_move() -> void:
 ## Space pressed: wall walk, wall run, wall bounce, or a normal jump,
 ## in the reference's priority order.
 func _try_jump() -> void:
-	if not _buffered("jump"):
-		return
+	if not _buffered("jump") or combat.blocks_jump():
+		return  # blocked presses stay buffered
 	var grounded := state == State.GROUND
-	if grounded and _try_wall_walk():
+	var guarding := combat.is_guarding()  # (ref) guard allows jumping, not wall moves
+	if grounded and not guarding and _try_wall_walk():
 		return
-	if (grounded or velocity.y > -0.1) and _try_wall_run(grounded):
+	if not guarding and (grounded or velocity.y > -0.1) and _try_wall_run(grounded):
 		return
 	if not grounded and _coyote <= 0.0:
-		_try_wall_bounce()
+		if not guarding:
+			_try_wall_bounce()
 		return
 	# Normal jump: keep part of your speed, redirect part toward your input.
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
@@ -471,7 +536,12 @@ func _try_dash() -> void:
 		return
 	if state == State.WALL_RUN or state == State.WALL_WALK:
 		return  # reference: no tumbling while on a wall
+	if not combat.allows_dash():
+		return  # e.g. mid-slash or guarding: stays buffered (K-style timing)
 	_consume("dash")
+	# (ref) sword out: a 10 m/s tumble. Gun out: a 9 m/s roll.
+	dash_speed = combat.weapon().dash_speed
+	dash_is_roll = combat.weapon().kind == Weapon.Kind.GUN
 	_dash_dir = Vector3(_dash_request.x, 0.0, _dash_request.z).normalized()
 	# A tumble stops a fall but keeps an upward jump, so you can tumble left and
 	# then right within one jump. Chained tumbles still can't hover.

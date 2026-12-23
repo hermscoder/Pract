@@ -37,6 +37,17 @@ func _ready() -> void:
 	add_child(_cam)
 	_load_model()
 	_frame()
+	# Optional camera overrides, for scripted screenshots:
+	#   view.sh char_f yaw=3.14 pitch=-0.1 dist=0.6 focus=1.58
+	for a in args.slice(1):
+		var kv := a.split("=")
+		if kv.size() != 2:
+			continue
+		match kv[0]:
+			"yaw": _yaw = kv[1].to_float()
+			"pitch": _pitch = kv[1].to_float()
+			"dist": _dist = kv[1].to_float()
+			"focus": _pivot.y = kv[1].to_float()
 
 
 func _resolve(arg: String) -> String:

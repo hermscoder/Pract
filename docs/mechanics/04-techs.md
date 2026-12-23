@@ -4,20 +4,22 @@ In the reference games, techs like K-style and butterfly came from accidental
 animation cancels. Pract makes them **explicit rules**: one cancel table that the
 code reads. To add, remove, or rebalance a tech, change a row.
 
-## Item 7: Cancel table (core) · `todo`
-"From action X, during window W, input Y starts action Y immediately."
+## Item 7: Cancel table · `done`
+Lives in **`scripts/player/moves.gd`**: `ACTIONS` (timing of every combat action:
+duration, hit window, freeze / no-move / no-jump / dash-ok flags) and `CANCELS`
+(rows of "from X, between t0 and t1 seconds in, Y may start"). The combat code
+asks `Moves.can_cancel(from, into, t)`; change a row to change a tech.
 
-| From | Window (when you may cancel) | Into | Why it exists |
+| From | Window | Into | Why |
 |---|---|---|---|
-| Tumble / air dash | (none: a jump is buffered and fires as the tumble ends) | Jump | Tumble-jump (speed tech) |
-| Tumble / air dash | any time after startup | Slash | K-style step 1 |
-| Slash | after active frames | Block | Butterfly, K-style step 2 |
-| Block | after min block time | Tumble / air dash | K-style step 3 |
-| Shot recovery | any time | Weapon switch | Switch cancel |
-| Reload | any time | Weapon switch | Switch cancel |
-| Wall run / wall walk | any time | Jump, air dash | Wall chains |
-
-Each window is a number in one data file, tunable without touching logic.
+| tumble | any time | slash / jump slash / uppercut | K-style 1 (ref) |
+| slash 1 | first 0.1 s | guard | K-style 2, butterfly (ref) |
+| uppercut | first 0.1 s | guard | (ref) |
+| jump slash | any time | guard | air K-style (ref) |
+| guard end | after 0.08 s | tumble | K-style 3 |
+| slash recovery | any time | tumble, guard | (ref) |
+| shot, reload | any time | weapon switch | switch cancel (ref) |
+| shot, reload, switch | any time | tumble/roll | guns don't lock movement (ref) |
 
 ## Item 9: K-style · `todo`
 **Sequence:** tumble → slash → block → tumble (new direction) → slash → block → …

@@ -15,6 +15,7 @@ playtest always.
 | [02-movement.md](02-movement.md) | Run, jump, tumble, air dash, wall run, wall walk, wall flip, wall jump |
 | [03-combat.md](03-combat.md) | Sword (slash, block, charged slash, slam), guns, weapon switching |
 | [04-techs.md](04-techs.md) | Cancel system and techs: K-style, butterfly, dash-jump, switch cancel… |
+| [controls.md](controls.md) | **Every key and what it does** |
 | [reference-notes.md](reference-notes.md) | **Exact rules and numbers from the original game's source.** These override guesses in the files above |
 
 ## Status legend
@@ -29,8 +30,8 @@ playtest always.
 | 4 | Wall walk (run straight up a wall you face) + wall flip off the top | 02 | done |
 | 5 | Wall run (Space at ~45°, body tilt, automatic flip-off) | 02 | done |
 | 6 | Wall jump (bounce off a wall mid-air) / chimney chains | 02 | done |
-| 7 | Cancel system core (action timing + cancel windows table) | 04 | todo |
-| 8 | Slash + block as actions (animation and timing only, no damage) | 03 | todo |
+| 7 | Cancel system core (`scripts/player/moves.gd`: timings + cancel table) | 04 | done (automated) |
+| 8 | Slash combo, jump slash, guard (+ training dummies) | 03 | needs playtest |
 | 9 | **K-style** (dash → slash → block → dash, ground and air) | 04 | todo |
 | 10 | Butterfly (slash ↔ block loop) | 04 | todo |
 | 11 | Charged slash + air slam | 03 | todo |
