@@ -16,6 +16,7 @@ func _run() -> void:
 	await _item9_k_style()
 	await _item10_butterfly()
 	await _item11_charge_massive_uppercut()
+	await _item12_guns()
 	finish()
 
 
@@ -334,6 +335,82 @@ func _item11_charge_massive_uppercut() -> void:
 	await _secs(Moves.COUNTER_CHARGED_DURATION + 0.1)
 	_check(not player.combat.is_charged(), "the counter-charge wears off after 1 s")
 	await _wait_combat_idle(1.0)
+
+
+# --- Item 12: guns, switching, roll ---------------------------------------------
+
+func _item12_guns() -> void:
+	var c := player.combat
+	await _reset(Vector3(0, 0.1, -5))
+	await _tap("weapon_2")
+	await _secs(0.02)
+	_check(c.weapon().id == &"shotgun" and c.action == &"switch", "2 switches to the shotgun (switch action)")
+	await _secs(0.25)
+	_check(c.action == &"", "switch takes 0.2 s")
+
+	# Shotgun: 8 pellets, one shot per second even when holding LMB.
+	_send("attack", true)
+	await _secs(0.5)
+	_send("attack", false)
+	_check(c.weapon().ammo == 5, "holding LMB 0.5 s fires once (shot delay 1 s) (ammo %d)" % c.weapon().ammo)
+	_check(dummy.hits_taken >= 5, "shotgun pellets hit the dummy 5 m away (%d of 8)" % dummy.hits_taken)
+
+	# Switch cancel: right after a shotgun shot, swap to the revolver and fire at once.
+	await _secs(0.6)
+	await _tap("attack")  # fresh shotgun shot; its 1 s timer starts now
+	await _secs(0.02)
+	await _tap("weapon_3")
+	await _secs(0.22)
+	var hits_before := dummy.hits_taken
+	await _tap("attack")
+	await _secs(0.03)
+	_check(c.weapon().id == &"revolver" and dummy.hits_taken == hits_before + 1,
+		"switch cancel: the revolver fires right after a shotgun shot")
+	# Back to the shotgun: its own 1 s timer still applies.
+	await _tap("quick_switch")
+	await _secs(0.22)
+	_check(c.weapon().id == &"shotgun", "Q quick-switches back to the last weapon")
+	var ammo_before := c.weapon().ammo
+	await _tap("attack")
+	await _secs(0.03)
+	_check(c.weapon().ammo == ammo_before, "each gun keeps its own shot timer (no shotgun shot yet)")
+	await _secs(1.0)
+
+	# Reload: empty + LMB auto-reloads; switching interrupts it.
+	c.weapon().ammo = 0
+	_send("attack", true)
+	await _secs(0.05)
+	_send("attack", false)
+	_check(c.action == &"reload", "empty magazine + LMB starts a reload (action %s)" % c.action)
+	await _tap("weapon_1")
+	await _secs(0.02)
+	_check(c.weapon().id == &"sword" and c.loadout[1].ammo == 0, "switching interrupts the reload")
+	await _secs(0.3)
+	await _tap("weapon_2")
+	await _secs(0.25)
+	await _tap("reload")
+	await _secs(c.weapon().reload_time + 0.05)
+	_check(c.weapon().ammo == c.weapon().magazine, "R reloads a full magazine (ammo %d)" % c.weapon().ammo)
+
+	# Gun out: the dash is a 9 m/s roll.
+	await _tap("dash")
+	await _secs(0.03)
+	_check(player.state == Player.State.DASH and player.dash_is_roll
+		and absf(player.horizontal_speed() - 9.0) < 0.01,
+		"gun out: dash is a 9 m/s roll (%.2f)" % player.horizontal_speed())
+	# Shooting while rolling is allowed.
+	var ammo_roll := c.weapon().ammo
+	await _secs(1.0)
+	await _tap("attack")
+	await _secs(0.03)
+	_check(c.weapon().ammo == ammo_roll - 1, "shooting works right after / during a roll")
+	await _tap("weapon_1")
+	await _secs(0.3)
+	await _tap("dash")
+	await _secs(0.03)
+	_check(not player.dash_is_roll and absf(player.horizontal_speed() - 10.0) < 0.01,
+		"sword out: dash is a 10 m/s tumble")
+	await _secs(0.6)
 
 
 func _wait_combat_idle(max_secs: float) -> bool:

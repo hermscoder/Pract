@@ -61,6 +61,9 @@ const CANCELS := [
 	[&"slash_return", &"guard", 0.0, INF, "Guard out of slash recovery"],
 	[&"shoot", &"switch", 0.0, INF, "Switch cancel: swap weapons right after a shot (ref)"],
 	[&"reload", &"switch", 0.0, INF, "Switch cancel: swapping interrupts a reload (ref)"],
+	[&"switch", &"switch", 0.0, INF, "Keep scrolling through weapons"],
+	[&"slash_return", &"switch", 0.0, INF, "Swap weapons out of slash recovery"],
+	[&"guard_end", &"switch", 0.0, INF, "Swap weapons as a guard ends"],
 ]
 
 ## Other reference numbers.

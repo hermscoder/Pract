@@ -35,7 +35,7 @@ playtest always.
 | 9 | **K-style** (tumble → slash → guard → tumble, ground and air) | 04 | needs playtest |
 | 10 | Butterfly (slash → guard loop) | 04 | needs playtest |
 | 11 | Charge, massive (ground + air), uppercut, counter-charge | 03 | needs playtest |
-| 12 | Gun + quick switch + switch cancel | 03/04 | todo |
+| 12 | Guns (shotgun, revolver), switching, switch cancel, reload, gun roll | 03/04 | needs playtest |
 
 Items 7–12 overlap with M2 (combat). That's intended: K-style can't exist
 without slash and block, so they come early as movement tools first.

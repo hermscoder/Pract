@@ -32,6 +32,7 @@ func _ready() -> void:
 	_build_meshes()
 	player.wall_flipped.connect(_on_wall_flipped)
 	player.state_changed.connect(_on_state_changed)
+	player.combat.shot_fired.connect(_on_shot_fired)
 
 
 func _process(delta: float) -> void:
@@ -128,6 +129,25 @@ func _pose_weapon(delta: float) -> void:
 	_blade_mat.emission_enabled = glow
 	_blade_mat.emission = Color(0.4, 0.8, 1.0)
 	_blade_mat.emission_energy_multiplier = 2.0
+
+
+## Brief tracer line per pellet (yellow when it hit something damageable).
+func _on_shot_fired(from: Vector3, to: Vector3, hit: bool) -> void:
+	var start := _gun.global_position if _gun.is_inside_tree() else from
+	var im := ImmediateMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.85, 0.3) if hit else Color(0.9, 0.9, 0.9, 0.6)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	im.surface_begin(Mesh.PRIMITIVE_LINES, mat)
+	im.surface_add_vertex(start)
+	im.surface_add_vertex(to)
+	im.surface_end()
+	var line := MeshInstance3D.new()
+	line.mesh = im
+	line.top_level = true
+	get_tree().current_scene.add_child(line) if get_tree().current_scene else add_child(line)
+	get_tree().create_timer(0.08).timeout.connect(line.queue_free)
 
 
 func _on_wall_flipped(kind: Player.WallFlip) -> void:

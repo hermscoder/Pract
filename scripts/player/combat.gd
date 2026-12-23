@@ -8,6 +8,8 @@ signal action_started(action: StringName)
 signal action_ended(action: StringName)
 signal hit_landed(target: Node, info: Dictionary)
 signal weapon_changed(weapon: Weapon)
+## A gun shot (one per pellet): for tracers and impact effects.
+signal shot_fired(from: Vector3, to: Vector3, hit: bool)
 
 var player: Player
 ## Current action ("" = none). See Moves.ACTIONS for the list.
@@ -34,9 +36,21 @@ var _guard_by_key := false
 var _hit_done := false
 var _enter_charge := false
 var info_massive_targets: Array[Object] = []
+## (ref) each weapon has its own shot timer, so switching skips the delay.
+var _next_shot_at: Array[float] = []
+var _last_slot := 0
+var _switch_request := -1
+var _reload_request := false
+var _rng := RandomNumberGenerator.new()
 
 const SWORD_LOCKED := [&"guard", &"guard_end", &"uppercut", &"slash_return", &"charge",
 	&"charged_slash", &"air_massive", &"air_massive_land", &"jump_slash"]
+
+
+func _ready() -> void:
+	_next_shot_at.resize(loadout.size())
+	_next_shot_at.fill(-INF)
+	_rng.seed = 12345
 
 
 func weapon() -> Weapon:
@@ -75,6 +89,18 @@ func allows_dash() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_echo():
 		return
+	if event.is_pressed():
+		for i in 3:
+			if event.is_action_pressed("weapon_%d" % (i + 1)):
+				_switch_request = i
+		if event.is_action_pressed("quick_switch"):
+			_switch_request = _last_slot
+		if event.is_action_pressed("weapon_next"):
+			_switch_request = posmod(slot + 1, loadout.size())
+		if event.is_action_pressed("weapon_prev"):
+			_switch_request = posmod(slot - 1, loadout.size())
+		if event.is_action_pressed("reload"):
+			_reload_request = true
 	for a: String in _held:
 		if event.is_action(a):
 			var down := event.is_pressed()
@@ -101,10 +127,14 @@ func tick(delta: float) -> void:
 	if not _held["attack"]:
 		_enter_charge = false  # (ref) charging needs LMB held from the first slash
 	_update_action()
+	_try_switch()
 	_try_guard()
 	if weapon().kind == Weapon.Kind.SWORD:
 		_try_uppercut()
 		_try_slash()
+	else:
+		_try_reload()
+		_try_shoot()
 	_process_hit()
 	_fresh.clear()
 
@@ -136,6 +166,10 @@ func _update_action() -> void:
 		&"air_massive":
 			if player.is_on_floor() and action_time > 0.05:
 				_start(&"air_massive_land")
+		&"reload":
+			if action_time >= weapon().reload_time:
+				weapon().ammo = weapon().magazine
+				_end()
 		_:
 			if duration > 0.0 and action_time >= duration:
 				_end()
@@ -226,6 +260,83 @@ func _try_guard() -> void:
 	_consume_attack()  # (ref) guarding drops the queued slash
 	combo = 0
 	_start(&"guard")
+
+
+# --- Guns and switching ------------------------------------------------------
+
+func _try_switch() -> void:
+	if _switch_request < 0:
+		return
+	var to := _switch_request
+	if to == slot or to >= loadout.size():
+		_switch_request = -1
+		return
+	if action != &"" and not Moves.can_cancel(action, &"switch", action_time):
+		return  # stays requested until allowed (e.g. after a slash)
+	_switch_request = -1
+	_last_slot = slot
+	slot = to
+	combo = 0
+	_start(&"switch")
+	weapon_changed.emit(weapon())
+
+
+func _try_reload() -> void:
+	var w := weapon()
+	var empty_trigger: bool = w.ammo <= 0 and _held["attack"]
+	if not (_reload_request or empty_trigger):
+		return
+	_reload_request = false
+	if w.ammo >= w.magazine or not (action == &"" or action == &"shoot"):
+		return
+	_start(&"reload")
+
+
+func _try_shoot() -> void:
+	var w := weapon()
+	if not _held["attack"] or w.ammo <= 0:
+		return
+	if not (action == &"" or action == &"shoot"):
+		return  # switching or reloading
+	if player.state == Player.State.WALL_WALK:
+		return  # (ref) no shooting while running up a wall
+	if player.now() < _next_shot_at[slot]:
+		return
+	w.ammo -= 1
+	_next_shot_at[slot] = player.now() + w.shot_delay
+	_start(&"shoot")
+	var ray := player.aim_ray()
+	for i in w.pellets:
+		_fire_pellet(ray[0], _spread(ray[1], w.spread_deg), w)
+
+
+func _spread(dir: Vector3, degrees: float) -> Vector3:
+	if degrees <= 0.0:
+		return dir
+	var side := dir.cross(Vector3.UP).normalized()
+	if side == Vector3.ZERO:
+		side = Vector3.RIGHT
+	var up := side.cross(dir).normalized()
+	var a := deg_to_rad(degrees) * sqrt(_rng.randf())
+	var spin := _rng.randf() * TAU
+	return (dir * cos(a) + (side * cos(spin) + up * sin(spin)) * sin(a)).normalized()
+
+
+func _fire_pellet(from: Vector3, dir: Vector3, w: Weapon) -> void:
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * w.range)
+	q.exclude = [player.get_rid()]
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+	var to: Vector3 = hit.get("position", from + dir * w.range)
+	var target: Object = hit.get("collider")
+	var landed := false
+	if target is Node and (target as Node).is_in_group(&"damageable"):
+		landed = true
+		var info := {damage = w.damage, kind = &"gun", weapon = w.id, knockback = 0.5,
+			attacker = player, dir = dir}
+		if target.has_method(&"take_hit"):
+			target.take_hit(info)
+		hit_landed.emit(target, info)
+	shot_fired.emit(from, to, landed)
 
 
 ## RMB alone, sword out, on the ground: uppercut (launches). Works out of a tumble.

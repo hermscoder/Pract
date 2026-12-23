@@ -40,12 +40,22 @@ Timings in `scripts/player/moves.gd`; damage in `scripts/combat/weapon.gd`.
 - Acceptance: charge / early release / ground and air massive / uppercut (also
   out of a tumble) / counter-charge, all automated. [ ] By hand.
 
-## Item 12: Guns and switching · `todo`
-- Slots: 1 = sword, 2 = primary gun, 3 = secondary. Mouse wheel / Q = quick switch.
-- v1 has **one gun** (shotgun or revolver, to decide). More guns post-v1.
-- Switching weapons is fast (~0.15 s) and **cancels reload and shot recovery**
-  (switch cancel, see 04-techs.md).
-- Hit detection: hitscan with server lag compensation (M3).
+## Item 12: Guns and switching · `needs playtest`
+Data in `scripts/combat/weapon.gd` (placeholder balance).
+- Loadout: **1 sword · 2 shotgun · 3 revolver**. Wheel = next/previous,
+  **Q = quick switch** to the last weapon. A switch takes 0.2 s.
+- **Shoot: LMB** (hold to keep firing). Hitscan from the camera through the
+  crosshair; tracers show each pellet. Shotgun: 8 pellets, 6° spread, 30 m,
+  1 shot/s, 6 shells. Revolver: precise, 100 m, 0.45 s, 6 rounds.
+- **Each gun has its own shot timer** (ref), so **switch cancel** works: fire the
+  shotgun, swap to the revolver, fire at once; swap back and the shotgun's own
+  timer still applies. Switching also interrupts a reload (ref).
+- **Reload: R**, or automatically when you pull the trigger on empty.
+- **Gun out, the dash is a roll at 9 m/s** (sword out: a 10 m/s tumble) (ref).
+  Guns never lock movement: you can roll, shoot while rolling, and shoot during
+  side wall runs, but not while running up a wall (ref).
+- Acceptance: all automated (switch, fire rate, pellets, switch cancel, own
+  timers, reload + interrupt, roll speed). [ ] By hand.
 
 ## Post-v1 ideas (not before M4)
 - Rocket launcher (self-knockback mobility: rocket jump), grenades, more guns.
