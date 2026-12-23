@@ -6,23 +6,30 @@
 | Property | Target | Current (M1 first version) |
 |---|---|---|
 | Input → visible motion | Same physics tick as the key press (≤ 1 tick) | 1 tick, but 60 Hz |
-| Ground start to full speed | **Instant** (0–1 tick) | ~0.11 s ramp (accel 80) feels floaty |
-| Ground stop | **Instant** on key release | ~0.13 s slide |
-| Direction reversal | Instant, no slide-through | Slides through zero |
+| Ground start to full speed | ~0.09 s (reference) | ✓ item 1 |
+| Ground stop | ~0.2 s (reference) | ✓ item 1 |
+| Direction reversal | ~0.18 s | ✓ item 1 |
 | Physics tick rate | 120 Hz (8 ms) | 60 Hz |
-| Jump | Fixed arc, fast rise, slightly faster fall | Symmetric arc |
+| Jump | Committed arc, redirects momentum | ✓ item 1 |
 | Dash startup | 0 ticks: moves on the press tick | 0 ticks ✓ |
 | Double-tap window | ~0.2 s, never fires by accident, never misses | 0.22 s, untested by hand |
 | Camera | No smoothing on aim. Follows the body exactly | ✓ |
 
-## Item 1: Crisp ground movement · `todo`
-- Velocity on the ground = input direction × run speed, set directly (no acceleration).
-  Exception: momentum *above* run speed (dash-jump landing) bleeds off over ~0.1 s
-  so landings don't feel like hitting glue.
-- Acceptance:
-  - [ ] Pressing W reaches 9 m/s within 1 tick
-  - [ ] Releasing all keys stops within 1 tick
-  - [ ] A → D reversal changes direction within 1 tick
+## Item 1: Crisp ground movement · `needs playtest`
+Matches the reference model (see reference-notes.md), all values tunable in `player.gd`:
+- Forward (within 10° of facing): **6.3 m/s**. Strafe and backpedal: **4.5 m/s**.
+- Accel 70 m/s² (full speed in ~0.09 s), stop 30 m/s² (~0.2 s), extra speed
+  after a dash bleeds at 71 m/s².
+- Jump: 9 m/s up, gravity 25. Keeps 50 % of speed plus 45 % redirected toward
+  your input. Standing jumps go straight up.
+- Air control: 5 % nudge, only below run speed. Jumps are committed arcs.
+- Acceptance (automated ✓, hands pending):
+  - [x] Forward reaches 6.3 m/s within 0.12 s
+  - [x] Releasing keys stops within 0.23 s
+  - [x] Strafe and backpedal capped at 4.5 m/s
+  - [x] Back → forward reversal within 0.2 s
+  - [x] Running jump = keep + redirect, standing jump straight up, air nudge only
+  - [ ] **You** confirm it feels crisp. If not, the first knobs are `ground_accel` and `stop_decel`
 
 ## Item 2: Input timing · `todo`
 - Physics at 120 Hz. Rendering is interpolated, so the camera stays smooth.

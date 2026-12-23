@@ -23,7 +23,7 @@ playtest always.
 ## Work order
 | # | Item | File | Status |
 |---|---|---|---|
-| 1 | Crisp ground movement (instant start/stop, faster turns) | 01 | todo |
+| 1 | Crisp ground movement + jump + air control (reference model) | 01 | needs playtest |
 | 2 | Input timing: higher tick rate, buffered inputs, double-tap reliability | 01 | todo |
 | 3 | Tumble rework: short, snappy, committed dodge with exact timing | 02 | todo |
 | 4 | Wall walk (run straight up a wall you face) + wall flip off the top | 02 | todo |

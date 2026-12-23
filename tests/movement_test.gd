@@ -26,10 +26,49 @@ func _run() -> void:
 	await _frames(60)
 	_check(player.state == Player.State.GROUND, "lands after jump")
 
-	# Run speed
+	# Item 1: crisp ground movement (reference model)
 	Input.action_press("move_forward")
+	await _frames(7)  # ~0.12 s
+	_check(absf(player.horizontal_speed() - player.run_speed) < 0.05,
+		"forward reaches run speed within 0.12 s (%.2f)" % player.horizontal_speed())
+	Input.action_release("move_forward")
+	await _frames(14)  # ~0.23 s
+	_check(player.horizontal_speed() < 0.01, "stops within 0.23 s of release (%.2f)" % player.horizontal_speed())
+
+	Input.action_press("move_right")
+	await _frames(30)
+	_check(absf(player.horizontal_speed() - player.back_speed) < 0.05,
+		"strafe capped at back speed (%.2f)" % player.horizontal_speed())
+	Input.action_release("move_right")
+	Input.action_press("move_back")
+	await _frames(30)
+	_check(absf(player.horizontal_speed() - player.back_speed) < 0.05 and player.velocity.z > 0.0,
+		"backpedal capped at back speed (%.2f)" % player.horizontal_speed())
+	Input.action_release("move_back")
+	Input.action_press("move_forward")
+	await _frames(12)  # ~0.2 s to flip direction fully
+	_check(player.velocity.z < -player.back_speed, "reverses back→forward within 0.2 s (vz %.2f)" % player.velocity.z)
+	await _frames(20)
+
+	# Jump redirects momentum: running jump keeps ~95 % forward, standing jump goes straight up
+	await _tap("jump")
+	await _frames(2)
+	var expected := player.run_speed * (player.jump_keep_ratio + player.jump_redirect_ratio)
+	_check(absf(player.horizontal_speed() - expected) < 0.15,
+		"running jump speed = keep + redirect (%.2f ≈ %.2f)" % [player.horizontal_speed(), expected])
+	Input.action_release("move_forward")
+	await _frames(90)
+	await _tap("jump")
+	await _frames(2)
+	_check(player.state == Player.State.AIR and player.horizontal_speed() < 0.01, "standing jump goes straight up")
+	Input.action_press("move_right")
+	await _frames(30)
+	_check(player.horizontal_speed() < 2.0, "air control is only a nudge (%.2f m/s after 0.5 s)" % player.horizontal_speed())
+	Input.action_release("move_right")
 	await _frames(40)
-	_check(absf(player.horizontal_speed() - player.run_speed) < 0.2, "reaches run speed (%.1f)" % player.horizontal_speed())
+
+	Input.action_press("move_forward")
+	await _frames(20)
 
 	# Dash
 	await _tap("dash")
@@ -57,6 +96,7 @@ func _run() -> void:
 
 	# Wall run: airborne next to the first lane wall (x = -20), moving along it.
 	player.teleport(Vector3(-19.0, 3.0, -6.0))
+	player.velocity = Vector3(-3.0, 2.0, -5.0)  # like arriving from a jump toward the wall
 	Input.action_press("move_left")
 	Input.action_press("move_forward")
 	var saw_wall_run := false

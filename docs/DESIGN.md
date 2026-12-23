@@ -29,9 +29,9 @@ Full catalogue and work order: [mechanics/](mechanics/README.md). Values live in
 
 | Move | Input | Rule |
 |---|---|---|
-| Run | WASD | 9 m/s, camera-relative; the character always faces aim |
-| Jump | Space | 10 m/s up, 0.1 s coyote time, 0.12 s input buffer |
-| Air control | WASD in air | Can only *add* speed up to run speed along input (air-strafe), capped at 22 m/s |
+| Run | WASD | 6.3 m/s forward, 4.5 m/s strafe/back, camera-relative; the character always faces aim |
+| Jump | Space | 9 m/s up, gravity 25, keeps 50 % speed + 45 % redirected to input, 0.1 s coyote, 0.12 s buffer |
+| Air control | WASD in air | 5 % nudge below run speed only: committed arcs |
 | Dash | Shift + dir, or double-tap dir | 19 m/s for 0.22 s, 0.4 s cooldown, 1 air dash (refreshed on landing or wall jump) |
 | Dash-jump | Space during dash (≥ 0.08 s) | Cancels the dash and **keeps full dash speed** (core speed tech) |
 | Wall run | Airborne, touch wall, input along it | 11 m/s along the wall for 0.9 s, low gravity, follows the wall's angle |

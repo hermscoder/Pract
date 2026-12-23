@@ -12,16 +12,28 @@ signal state_changed(new_state: State)
 enum State { GROUND, AIR, WALL_RUN, WALL_CLIMB, DASH }
 
 @export_group("Run")
-@export var run_speed := 9.0
-@export var ground_accel := 80.0
-@export var ground_decel := 70.0
+## Speed when moving within forward_cone_deg of where you face.
+@export var run_speed := 6.3
+## Speed cap for strafing and backpedaling (anything outside the forward cone).
+@export var back_speed := 4.5
+@export var forward_cone_deg := 10.0
+## Added along input every second (≈ 0.09 s to full run speed).
+@export var ground_accel := 70.0
+## Braking when no movement key is held (≈ 0.2 s from full run speed).
+@export var stop_decel := 30.0
+## How fast speed above the current cap bleeds off on the ground (after dashes).
+@export var overspeed_decel := 71.0
 
 @export_group("Air")
-@export var gravity := 28.0
-@export var jump_velocity := 10.0
-@export var air_accel := 30.0
-@export var max_air_speed := 22.0
-@export var max_fall_speed := 45.0
+@export var gravity := 25.0
+@export var jump_velocity := 9.0
+## Share of horizontal speed kept when jumping…
+@export var jump_keep_ratio := 0.5
+## …plus this share of that speed, redirected toward your input.
+@export var jump_redirect_ratio := 0.45
+## Air acceleration as a fraction of ground_accel. Tiny: jumps are committed arcs.
+@export var air_control := 0.05
+@export var max_fall_speed := 30.0
 @export var coyote_time := 0.1
 @export var jump_buffer_time := 0.12
 
@@ -147,9 +159,22 @@ func _read_input(delta: float) -> void:
 
 func _state_ground(delta: float) -> void:
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
-	var target := wish_dir * run_speed
-	var rate := ground_accel if wish_dir != Vector3.ZERO else ground_decel
-	hv = hv.move_toward(target, rate * delta)
+	var input_dir := wish_dir.normalized()
+	hv += input_dir * ground_accel * delta
+
+	var speed := hv.length()
+	var dir := hv / speed if speed > 0.0001 else Vector3.ZERO
+	var facing := -global_basis.z
+	var cap := run_speed if dir.dot(facing) > cos(deg_to_rad(forward_cone_deg)) else back_speed
+	if speed > cap:
+		# Snap down to the cap when we only overshot by this tick's accel;
+		# bleed gradually when carrying real extra momentum (e.g. after a dash).
+		var overshoot_allowed := ground_accel * delta
+		speed = cap if speed - cap <= overshoot_allowed else maxf(speed - overspeed_decel * delta, cap)
+	if input_dir == Vector3.ZERO:
+		speed = maxf(speed - stop_decel * delta, 0.0)
+
+	hv = dir * speed
 	velocity.x = hv.x
 	velocity.z = hv.z
 	velocity.y -= gravity * delta
@@ -245,7 +270,11 @@ func _after_move() -> void:
 
 func _try_ground_jump() -> bool:
 	if _jump_buffer > 0.0 and (state == State.GROUND or _coyote > 0.0):
-		velocity.y = jump_velocity
+		# Jumping trades momentum for direction: keep part of your speed,
+		# redirect part of it toward your input. Arcs are committed after this.
+		var hv := Vector3(velocity.x, 0.0, velocity.z)
+		hv = hv * jump_keep_ratio + wish_dir.normalized() * hv.length() * jump_redirect_ratio
+		velocity = Vector3(hv.x, jump_velocity, hv.z)
 		_jump_buffer = 0.0
 		_coyote = 0.0
 		_set_state(State.AIR)
@@ -323,19 +352,13 @@ func _set_state(s: State) -> void:
 
 
 func _air_control(delta: float) -> void:
-	# Quake-style: you can only *add* speed up to run_speed along your input,
-	# so you steer without killing momentum (air-strafing is a learnable skill).
-	if wish_dir == Vector3.ZERO:
+	# A small nudge, and only while slower than run speed. Real direction
+	# changes in the air come from dashes and walls.
+	if wish_dir == Vector3.ZERO or horizontal_speed() >= run_speed:
 		return
-	var dir := wish_dir.normalized()
-	var hv := Vector3(velocity.x, 0.0, velocity.z)
-	var add := run_speed - hv.dot(dir)
-	if add <= 0.0:
-		return
-	hv += dir * minf(air_accel * delta, add)
-	hv = hv.limit_length(max_air_speed)
-	velocity.x = hv.x
-	velocity.z = hv.z
+	var nudge := wish_dir.normalized() * ground_accel * air_control * delta
+	velocity.x += nudge.x
+	velocity.z += nudge.z
 
 
 func _flat_wall_normal() -> Vector3:
