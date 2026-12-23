@@ -1,0 +1,84 @@
+# Reference notes: how the original duel game does it
+
+Facts read from a public fork of the original game's source code (2026-12-23).
+**Clean-room rule:** that code has no open-source license, so we take *rules and
+numbers* from it (mechanics aren't copyrightable) and never copy code, assets or
+data files into Pract. Pract's code is written from these notes.
+
+Units are converted from the original's centimetres to metres. The character is
+1.8 m tall with a 0.35 m radius, the same scale as Pract.
+
+## Ground
+| Value | Reference | Pract M1 first version |
+|---|---|---|
+| Run speed (forward / strafe) | **6.3 m/s** | 9.0 |
+| Backpedal speed | **4.5 m/s** (slower than forward) | 9.0 |
+| Hard speed cap | 10 m/s | none |
+| Acceleration | 70 m/s² (≈ 0.09 s to full speed) | 80 |
+| Stop (no input) | 30 m/s² (≈ 0.2 s) | 70 |
+| Over-speed bleed | 71 m/s² down to run speed | — |
+
+So the ground isn't literally instant. The snappiness comes from tumbles and
+cancels being instant, not from running.
+
+## Jump and air
+- Gravity **25 m/s²**. Jump **9 m/s** up (≈ 1.6 m high, ≈ 0.72 s airtime).
+- On jump, horizontal velocity = **50 %** of current + **45 %** of current speed
+  in the input direction. Jumping *loses* half your momentum; you redirect.
+- Air control: **5 %** of ground acceleration, and only while below run speed.
+  **Jumps are committed arcs.** You change direction in the air with tumbles and walls.
+- Jump input is buffered for 0.3 s.
+
+## Tumble (dash)
+- Double-tap: press → release → press, all within **0.2 s**.
+- Sets velocity to **10 m/s** with a sword out (9 m/s with a gun) in that
+  direction. Distance comes mostly from the tumble *animation's* root motion.
+- No ground friction while tumbling. Ends when the tumble animation finishes.
+- Can't start while: already tumbling, guarding, slashing, wall running.
+- **No ground check:** tumbles work in the air too.
+
+## Slash (sword)
+- **While slashing, velocity is forced to zero and gravity is off.** You freeze
+  in place, even in mid-air. This is the key to air K-style.
+- **Slashing instantly ends a tumble.** (Slash cancels tumble.)
+- Ground combo up to 4 hits, next-hit press buffered 0.4 s.
+- Slash airborne (rising or > 0.8 m off the floor) → jump slash instead.
+
+## Guard (block)
+- Pressing block **within 0.1 s of the first slash** (or both buttons together)
+  enters guard and **instantly ends the slash.** (Block cancels slash.)
+- The first slash's hit is only sent *after* that 0.1 s window, so a cancelled
+  slash does no damage. Cancelling is for movement, not free hits.
+- Guard lasts at most 2 s. Releasing it ends guard; then you can tumble again.
+
+### → K-style, as the rules produce it
+`tumble → slash (ends tumble, freezes you) → block within 0.1 s (ends slash) →
+release → tumble again`. Each tumble is a fresh one, so you can zigzag forever.
+In the air, the slash freeze stops gravity, so you can keep dashing left and right.
+
+### → Butterfly
+`slash → block within 0.1 s → release → slash → …`. Faster than the normal combo,
+and you're guarding part of the time.
+
+## Wall walk (straight up a wall)
+- Trigger: **on the ground**, running toward a wall at ≥ 80 % run speed, facing
+  it within **10°**, wall within 1.2 m (checked at 1.0 m and 1.8 m height), press jump.
+- Velocity zeroed, gravity off; you move by animation (up the wall).
+- Ends with an automatic flip at 0.95 s, or earlier when the wall ends above you
+  or you reach the top.
+- Flip: holding forward → +14 m/s up and 0.5 m/s back (pops you up and over a
+  ledge). Not holding forward → +14 m/s up and 3 m/s away (backflip).
+
+## Wall run (along a wall)
+- Trigger: press jump while moving along a wall at ≥ 80 % run speed, wall within
+  1 m to your side, facing 25°–55° away from the wall, and at least 3 m of wall ahead.
+- On the ground it adds a 3.5 m/s hop. Gravity is 10 % while rising and **zero
+  once falling**: you run horizontally.
+- Second jump allowed after **0.4 s**: +7 m/s away from the wall, +13 m/s up.
+- Auto-jumps off at 2.1 s, or when the wall ends or something blocks you ahead.
+
+## Wall jump off any wall (in the air)
+- Press jump within **0.2 s** of touching a wall while moving into it,
+  > 0.3 m off the floor, 0.5 s cooldown between them.
+- Velocity: remove the into-wall part, keep the rest × 1.1, add 3 m/s off the
+  wall, set vertical to **14 m/s**.

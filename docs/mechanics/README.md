@@ -15,6 +15,7 @@ playtest always.
 | [02-movement.md](02-movement.md) | Run, jump, tumble, air dash, wall run, wall walk, wall flip, wall jump |
 | [03-combat.md](03-combat.md) | Sword (slash, block, charged slash, slam), guns, weapon switching |
 | [04-techs.md](04-techs.md) | Cancel system and techs: K-style, butterfly, dash-jump, switch cancel… |
+| [reference-notes.md](reference-notes.md) | **Exact rules and numbers from the original game's source.** These override guesses in the files above |
 
 ## Status legend
 `todo` · `wip` · `needs playtest` (code done, waiting on your hands) · `done`

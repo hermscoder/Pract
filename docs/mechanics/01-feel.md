@@ -35,7 +35,9 @@
   - [ ] Double-tapping as fast as possible always dashes
   - [ ] A jump pressed 0.08 s before landing still jumps on landing
 
-## Open questions for you
-- Air control: in the reference games, jumps are mostly *committed* arcs and you
-  redirect with dashes. Currently Pract has generous air-strafing. Do you want it
-  more committed (less air steering)? I recommend **yes**, it makes dashes matter.
+## Reference check (see reference-notes.md)
+- Reference ground accel is ~0.09 s to full speed, not literally instant. The
+  crisp feel comes from instant tumbles and cancels. Item 1 still targets ≤ 1 tick
+  start; we'll compare both by hand.
+- Air control in the reference is tiny (5 %). Jumps are committed arcs.
+  Pract will match: remove the generous air-strafing.

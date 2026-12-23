@@ -20,14 +20,16 @@ The core dodge. Double-tap a direction (or Shift + direction).
 
 ## Air dash
 - Same input in the air. Holds altitude during the dash.
-- **1 air dash per airtime** by default. Refreshed by landing, wall jump, wall flip.
-- More air dashes come **only** through cancels (K-style). That's what turns
-  "dash left then right in the same jump" into a skill.
+- Reference: no air-dash counter. A tumble just can't start while another is
+  still running. Air K-style works because a slash ends the tumble and freezes you
+  (no gravity), and block ends the slash.
+- **Decision for you:** keep a limit on *plain* air tumbles (e.g. 1 per jump)
+  while cancels stay unlimited? Or match the reference exactly?
 
 ## Item 4: Wall walk (facing a wall) · `todo`
 Run *straight up* a wall you're facing.
-- Trigger: hold W toward a wall and jump into it, or jump while already touching it.
-  It must be forgiving: input within ~35° of straight into the wall counts.
+- Trigger (reference): **on the ground**, running at a wall facing it within 10°,
+  press jump within ~1.2 m of it. Pract: same, but forgiving up to ~20° (to tune).
 - You run up for ~0.5 s (~3 m), decelerating.
 - During or at the end of the wall walk:
   - **Space → wall flip**: backflip away from the wall (high arc, refreshes air dash).
