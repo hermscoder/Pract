@@ -84,7 +84,7 @@ Press jump during a tumble: it fires the instant the tumble ends and, holding
 the direction, keeps ~9.5 m/s. There's no jump cancel; only a slash ends a tumble early.
 
 ## Switch cancel (part of item 12)
-Shoot → switch weapon (reserved until the 0.12 s shot animation ends) → drawn in
+Shoot → switch weapon (reserved until the 0.25 s shot animation ends; footage: a shot every 0.60 s) → drawn in
 0.2 s → fire. Each gun keeps its own shot timer, so the new gun is ready at once.
 
 ## Slash shot and light step

@@ -54,13 +54,13 @@ are used first if they exist (any movement clip + `_gun`).
 | `slash_return` | Recovery after a combo | | 0.15 s | | `idle` |
 | `jump_slash` | Slash in the air (see notes below) | | 0.60 s | 0 s (on the click) | `slash1` |
 | `guard` | Holding guard | ✓ | | | |
-| `guard_end` | Lowering guard | | 0.08 s | | `idle` |
+| `guard_end` | Lowering guard | | 0.20 s (no slash meanwhile) | | `idle` |
 | `uppercut` | Launcher | | 0.55 s | 0.18 s | `slash1` |
 | `charge` | Charging (holding LMB) | ✓ | | | `guard` |
 | `charged_slash` | Ground massive | | 0.75 s | 0.30 s | `slash4` |
 | `air_massive` | Air massive, until landing | | natural | 0.20 s | `jump_slash` |
 | `air_massive_land` | Landing after an air massive | | 0.37 s | | `idle` |
-| `shoot_shotgun`, `shoot_revolver` | Firing | | natural | on frame 0 | `shoot` |
+| `shoot_shotgun`, `shoot_revolver` | Firing | | 0.25 s (holds the switch) | on frame 0 | `shoot` |
 | `reload_shotgun`, `reload_revolver` | Reloading | | 1.8 s / 1.5 s | | `reload` |
 | `switch_sword`, `switch_shotgun`, `switch_revolver` | Drawing that weapon | | 0.35 s (measured) | | `switch` |
 
@@ -84,8 +84,8 @@ side. A single slash holds its follow-through briefly, then recovers.
 **Guard tap** (Shift tapped, 4 measured): 0.37–0.40 s of motion. The sword
 goes vertical, sweeps down into a horizontal block in front of the chest,
 then rises and lowers back to the side. Gameplay-wise the guard ends on
-release (`guard_end` 0.08 s); the rest of the clip is visual and a dash or
-slash may cut it.
+release, then `guard_end` (0.20 s) lowers it. A dash may cut that; a slash
+may not (reference).
 
 **Slash recovery**: a single slash, click to idle, is 0.54–0.60 s (5
 measured), so `slash_return` is 0.15 s.

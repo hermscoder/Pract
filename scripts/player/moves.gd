@@ -52,7 +52,9 @@ const ACTIONS := {
 	&"jump_slash": {duration = 0.60, hit = 0.0, commit = "start"},
 	# Guard (ref: walk and jump allowed). Ends on release, through guard_end.
 	&"guard": {duration = 0.0},
-	&"guard_end": {duration = 0.08},
+	# (ref) Guard stays on until its lowering animation finishes: no slash meanwhile.
+	# Footage (air butterflies): slash → guard → slash every 0.44–0.47 s.
+	&"guard_end": {duration = 0.20},
 	# RMB alone, sword, on the ground: launcher. Hit at 0.18 s, only if still
 	# uppercutting (ref).
 	&"uppercut": {duration = 0.55, hit = 0.18, no_move = true},
@@ -64,7 +66,9 @@ const ACTIONS := {
 	&"air_massive": {duration = 0.0, hit = 0.20, no_move = true},
 	&"air_massive_land": {duration = 0.37, no_move = true},
 	# Guns. Fire rate comes from each weapon's own shot timer, not this table.
-	&"shoot": {duration = 0.12},
+	# Footage: shotgun → switch → shotgun fires every 0.53–0.67 s (0.60 typical), so
+	# the shot animation holds the switch ≈ 0.25 s (+ 0.35 s draw).
+	&"shoot": {duration = 0.25},
 	&"reload": {duration = 0.0},  # length = weapon reload_time
 	&"switch": {duration = 0.35},  # drawing the new weapon; measured: switch → first shot 0.30–0.40 s
 }
@@ -87,7 +91,7 @@ const BLOCKED_BY := {
 	# (ref) Ends a tumble or wall run. A click during a slash waits for that hit to
 	# finish, then chains the combo.
 	&"slash": [&"slash1", &"slash2", &"slash3", &"slash4", &"slash_return",
-		&"jump_slash", &"uppercut", &"guard",
+		&"jump_slash", &"uppercut", &"guard", &"guard_end",
 		&"charged_slash", &"air_massive", &"air_massive_land"],
 	# (ref) Interrupts slashes, the jump slash, the uppercut and the charge.
 	# Extra timing rule in the code: from a slash or uppercut you need the guard

@@ -142,3 +142,11 @@ and you're guarding part of the time.
   came 0.30–0.37 s after the gun appeared.
 - Gun roll: 0.73–0.80 s (4 measured), a dive with a flip, about twice a sword
   dash.
+- Shotgun alone: exactly 1.00 s between shots (5 measured).
+- Shotgun → switch → second shotgun: a shot every 0.53–0.67 s (0.60 typical,
+  9 measured). Pract: 0.25 s shot animation + 0.35 s draw.
+- Air butterfly: 2 slash + guard cycles per 0.73 s jump, a slash every
+  0.44–0.47 s, and the next jump 0.30–0.33 s after landing (the 0.3 s jump
+  buffer). Reference: the guard stays on until its lowering animation
+  finishes, and a new slash is refused meanwhile (Pract `guard_end` 0.20 s).
+- Air K-style: one jump → slash + dash → guard cycle per jump (0.74 s).

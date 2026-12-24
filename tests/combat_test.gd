@@ -33,6 +33,8 @@ func _item7_cancel_table() -> void:
 		"flow: switch interrupts an air slash (slash shot), not a ground slash")
 	_check(b.call(&"switch", [&"tumble"]), "flow: switch is reserved until a tumble ends")
 	_check(not b.call(&"switch", [&"slash_return"]), "flow: switch cuts a ground slash's recovery (footage)")
+	_check(b.call(&"slash", [&"guard_end"]) and not b.call(&"dash", [&"guard_end"]),
+		"flow: no slash while the guard lowers (ref), but a dash is fine")
 	_check(not b.call(&"dash", [&"shoot"]) and not b.call(&"dash", [&"reload"]), "flow: guns never block the dash")
 	_check(b.call(&"shoot", [&"switch"]), "flow: no shooting while drawing")
 
@@ -205,7 +207,8 @@ func _item9_k_style() -> void:
 		and not player.is_on_floor(),
 		"air K-style: left → jump slash → guard → right in one jump (slash %s, guard %s, state %s)"
 		% [air_slash, air_guard, _state()])
-	# …and again right away: no jump slash cooldown (ref only times guns).
+	# …and again as soon as the guard has lowered: no jump slash cooldown (ref only times guns).
+	await _wait_combat_idle(0.5)
 	_send("attack", true)
 	await _secs(0.02)
 	var air_slash2 := player.combat.action == &"jump_slash"
@@ -219,7 +222,7 @@ func _item9_k_style() -> void:
 	await _secs(0.12)
 	Input.action_release("move_left")
 	_check(air_slash2 and air_guard2 and player.state == Player.State.DASH and player.velocity.x < -8.0,
-		"air K-style chains again within 0.8 s: right → jump slash → guard → left (slash %s, guard %s, state %s, h %.2f)"
+		"air K-style chains again in the same jump: right → jump slash → guard → left (slash %s, guard %s, state %s, h %.2f)"
 		% [air_slash2, air_guard2, _state(), player.height_above_floor()])
 	await _wait_for_state(Player.State.GROUND, 2.0)
 	await _wait_combat_idle(1.0)
@@ -296,6 +299,7 @@ func _item10_butterfly() -> void:
 	var first := dummy.hits_taken
 	dummy.global_position = Vector3(0, player.global_position.y, -1.8)
 	dummy.velocity = Vector3.ZERO
+	await _wait_combat_idle(0.5)  # (ref) no slash until the guard has lowered
 	await _bf_slash_guard()
 	_check(first == 1 and dummy.hits_taken == 2 and not player.is_on_floor(),
 		"double butterfly: two hits in one jump (hits %d, airborne %s)" % [dummy.hits_taken, not player.is_on_floor()])
