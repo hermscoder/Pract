@@ -35,7 +35,7 @@ duration below, so the exact clip length doesn't matter. The pose at
 | `jump_up` | Rising in the air | | natural | `fall` |
 | `fall` | Falling | ✓ | | `jump_up` |
 | `dash_forward/back/left/right` | Dash with the **sword** out: a fast lunge/slide, **no roll** | | 0.35 s | `dash_forward` |
-| `roll_forward/back/left/right` | Dash with a **gun** out: a **roll** | | 0.35 s | `roll_forward`, then `dash_*` |
+| `roll_forward/back/left/right` | Dash with a **gun** out: a **roll** | | 0.75 s (measured) | `roll_forward`, then `dash_*` |
 | `wall_run_left`, `wall_run_right` | Wall run, wall on that side. Body tilted ~60°, feet on the wall | ✓ | up to 1 s | `wall_run` |
 | `wall_walk` | Running straight up a wall | ✓ | up to 0.65 s (measured) | |
 | `wall_stand` | Standing against a wall mid-climb (footage: a running pose) | ✓ | while W held | `run` |
@@ -62,7 +62,7 @@ are used first if they exist (any movement clip + `_gun`).
 | `air_massive_land` | Landing after an air massive | | 0.37 s | | `idle` |
 | `shoot_shotgun`, `shoot_revolver` | Firing | | natural | on frame 0 | `shoot` |
 | `reload_shotgun`, `reload_revolver` | Reloading | | 1.8 s / 1.5 s | | `reload` |
-| `switch_sword`, `switch_shotgun`, `switch_revolver` | Drawing that weapon | | 0.2 s | | `switch` |
+| `switch_sword`, `switch_shotgun`, `switch_revolver` | Drawing that weapon | | 0.35 s (measured) | | `switch` |
 
 Exact numbers live in `scripts/player/moves.gd` (combat) and `player.gd`
 (movement); this table mirrors them. If you change one there, the clip is

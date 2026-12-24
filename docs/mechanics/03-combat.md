@@ -44,7 +44,7 @@ Timings in `scripts/player/moves.gd`; damage in `scripts/combat/weapon.gd`.
 ## Item 12: Guns and switching · `needs playtest`
 Data in `scripts/combat/weapon.gd` (placeholder balance).
 - Loadout: **1 sword · 2 shotgun · 3 revolver**. Wheel = next/previous,
-  **Q = quick switch** to the last weapon. A switch takes 0.2 s.
+  **Q = quick switch** to the last weapon. A switch takes 0.35 s (measured). A ground slash can't be cut by a switch, but its recovery can.
 - **Shoot: LMB** (hold to keep firing). Hitscan from the camera through the
   crosshair; tracers show each pellet. Shotgun: 8 pellets, 6° spread, 30 m,
   1 shot/s, 6 shells. Revolver: precise, 100 m, 0.45 s, 6 rounds.

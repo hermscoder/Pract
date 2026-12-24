@@ -123,6 +123,9 @@ enum WallFlip { SIDE, BACK, POP, BOUNCE }
 ## over 3 dashes. You can't steer or jump during it; a jump pressed during it
 ## is buffered and fires as it ends (keeping its speed).
 @export var dash_duration := 0.35
+## Gun out, the dash is a roll: a dive with a flip. Measured 0.73–0.80 s
+## over 4 rolls, about twice a sword dash.
+@export var roll_duration := 0.75
 ## Extra wait after a dash ends before the next one. 0 = original rule
 ## (a new dash may start as soon as the previous one ends).
 @export var dash_cooldown := 0.0
@@ -236,6 +239,11 @@ func now() -> float:
 ## Direction of the current (or last) tumble/roll.
 func dash_dir() -> Vector3:
 	return _dash_dir
+
+
+## Length of the current (or next) dash: a gun roll lasts longer.
+func current_dash_duration() -> float:
+	return roll_duration if dash_is_roll else dash_duration
 
 
 func is_dashing() -> bool:
@@ -445,7 +453,7 @@ func _state_dash(delta: float) -> void:
 	velocity.x = _dash_dir.x * dash_speed
 	velocity.z = _dash_dir.z * dash_speed
 	velocity.y = maxf(velocity.y - gravity * delta, -max_fall_speed)
-	if state_time >= dash_duration:
+	if state_time >= current_dash_duration():
 		# Speed is kept: it bleeds off on the ground, carries on in the air.
 		_set_state(State.GROUND if is_on_floor() else State.AIR)
 

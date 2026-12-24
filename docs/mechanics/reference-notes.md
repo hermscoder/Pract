@@ -130,3 +130,15 @@ and you're guarding part of the time.
   between them. Per the user (2026-12-24), this works on **any** wall. Pract
   models it as a wall stand: after a slash cancels a wall-walk backflip, holding
   W into the wall counts as landed, so another run-up can start.
+
+## Weapons (footage, 2026-12-24)
+- Weapon switch: 0.30–0.40 s from switching to the first shot (7 measured,
+  ground and air). The gun reaches its aim pose about 0.23 s in; the sword's
+  draw settles in 0.30–0.40 s. Pract uses 0.35 s.
+- Ground slash → switch: the switch waits for the swing (it can't cut a
+  ground slash) but not for the recovery. The gun appeared 0.43 s after the
+  click, right as slash 1 ended.
+- Air slash → switch: cuts the jump slash right away (slash shot); the shot
+  came 0.30–0.37 s after the gun appeared.
+- Gun roll: 0.73–0.80 s (4 measured), a dive with a flip, about twice a sword
+  dash.

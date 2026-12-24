@@ -215,8 +215,8 @@ func _on_state_changed(s: Player.State) -> void:
 		# Gun out: one full roll in the dash direction. (Sword dash leans instead.)
 		var d := player.dash_dir()
 		var axis := d.cross(Vector3.UP).normalized()
-		_start_flip(axis, basis.orthonormalized(), d, 0.0, player.dash_duration)
-	elif _flip_t >= 0.0 and _flip_len == player.dash_duration and not player.is_on_wall_move():
+		_start_flip(axis, basis.orthonormalized(), d, 0.0, player.current_dash_duration())
+	elif _flip_t >= 0.0 and _flip_len == player.current_dash_duration() and not player.is_on_wall_move():
 		_flip_t = -1.0  # a slash cut the tumble short
 
 
@@ -282,7 +282,7 @@ func _on_shot_fired(from: Vector3, to: Vector3, hit: bool) -> void:
 ## (ref) An air slash cancels a wall jump-off flip.
 func _on_action_started(a: StringName) -> void:
 	if (a == &"jump_slash" or a == &"air_massive") and _flip_t >= 0.0 \
-			and _flip_len != player.dash_duration:
+			and _flip_len != player.current_dash_duration():
 		_flip_t = -1.0
 		_flip_anim = &""
 

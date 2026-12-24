@@ -89,7 +89,7 @@ Shoot → switch weapon (reserved until the 0.12 s shot animation ends) → draw
 
 ## Slash shot and light step
 - **Slash shot:** jump → (dash) → LMB → **2** → the shotgun fires. Hold LMB
-  through the draw, or click again after it. A click **during** the 0.2 s draw
+  through the draw, or click again after it. A click **during** the 0.35 s draw
   is dropped, as in the reference (guide: "hold instead"). Pressing 2 during
   the dash also works: the switch waits until the slash ends the tumble.
 - **Light step:** jump → dash → LMB → dash. Dash isn't blocked by the jump

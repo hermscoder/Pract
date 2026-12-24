@@ -32,6 +32,7 @@ func _item7_cancel_table() -> void:
 	_check(not b.call(&"switch", [&"jump_slash"]) and b.call(&"switch", [&"slash1"]),
 		"flow: switch interrupts an air slash (slash shot), not a ground slash")
 	_check(b.call(&"switch", [&"tumble"]), "flow: switch is reserved until a tumble ends")
+	_check(not b.call(&"switch", [&"slash_return"]), "flow: switch cuts a ground slash's recovery (footage)")
 	_check(not b.call(&"dash", [&"shoot"]) and not b.call(&"dash", [&"reload"]), "flow: guns never block the dash")
 	_check(b.call(&"shoot", [&"switch"]), "flow: no shooting while drawing")
 
@@ -310,7 +311,7 @@ func _item10_butterfly() -> void:
 	var slashed := player.combat.action == &"jump_slash"
 	var ammo: int = player.combat.loadout[1].ammo
 	await _tap("weapon_2")
-	await _secs(0.3)
+	await _secs(Moves.timing(&"switch")["duration"] + 0.1)
 	_send("attack", false)
 	_check(slashed and dummy.hits_taken == 1 and player.combat.loadout[1].ammo == ammo - 1,
 		"slash shot: air slash hits, switch goes through, held LMB fires the shotgun (hits %d, ammo %d→%d)"
@@ -376,7 +377,7 @@ func _slash_shot_with_dash(style: String) -> Array:
 	if style == "click again after the draw":
 		await _secs(Moves.timing(&"switch")["duration"] + 0.02)
 		await _tap("attack")
-	await _secs(0.3)
+	await _secs(Moves.timing(&"switch")["duration"] + 0.1)
 	_send("attack", false)
 	var shot := c.loadout[1].ammo == ammo - 1
 	var slashed := started.has(&"jump_slash")
@@ -492,8 +493,8 @@ func _item12_guns() -> void:
 	await _tap("weapon_2")
 	await _secs(0.02)
 	_check(c.weapon().id == &"shotgun" and c.action == &"switch", "2 switches to the shotgun (switch action)")
-	await _secs(0.25)
-	_check(c.action == &"", "switch takes 0.2 s")
+	await _secs(Moves.timing(&"switch")["duration"] + 0.05)
+	_check(c.action == &"", "switch ends after its draw time")
 
 	# Shotgun: 8 pellets, one shot per second even when holding LMB.
 	_send("attack", true)
@@ -534,7 +535,7 @@ func _item12_guns() -> void:
 	_check(c.weapon().id == &"sword" and c.loadout[1].ammo == 0, "switching interrupts the reload")
 	await _secs(0.3)
 	await _tap("weapon_2")
-	await _secs(0.25)
+	await _secs(Moves.timing(&"switch")["duration"] + 0.05)
 	await _tap("reload")
 	await _secs(c.weapon().reload_time + 0.05)
 	_check(c.weapon().ammo == c.weapon().magazine, "R reloads a full magazine (ammo %d)" % c.weapon().ammo)
@@ -548,12 +549,14 @@ func _item12_guns() -> void:
 	_check(player.visual._flip_t >= 0.0, "gun out: the body rolls")
 	# Shooting while rolling is allowed.
 	var ammo_roll := c.weapon().ammo
-	await _secs(1.0)
+	await _secs(0.6)
+	_check(player.state == Player.State.DASH, "gun roll lasts longer than a sword dash (0.75 s, footage)")
+	await _secs(0.4)
 	await _tap("attack")
 	await _secs(0.03)
 	_check(c.weapon().ammo == ammo_roll - 1, "shooting works right after / during a roll")
 	await _tap("weapon_1")
-	await _secs(0.3)
+	await _secs(Moves.timing(&"switch")["duration"] + 0.05)
 	await _tap("dash")
 	await _secs(0.03)
 	_check(not player.dash_is_roll and absf(player.horizontal_speed() - 10.0) < 0.01,

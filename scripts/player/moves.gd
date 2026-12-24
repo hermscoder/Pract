@@ -66,7 +66,7 @@ const ACTIONS := {
 	# Guns. Fire rate comes from each weapon's own shot timer, not this table.
 	&"shoot": {duration = 0.12},
 	&"reload": {duration = 0.0},  # length = weapon reload_time
-	&"switch": {duration = 0.20},  # drawing the new weapon
+	&"switch": {duration = 0.35},  # drawing the new weapon; measured: switch → first shot 0.30–0.40 s
 }
 
 ## Input → busy states that block it. Busy states are action names plus
@@ -99,9 +99,10 @@ const BLOCKED_BY := {
 		&"slash1", &"slash2", &"slash3", &"slash4",
 		&"charged_slash", &"air_massive", &"air_massive_land", &"reload", &"switch"],
 	# (ref) Reserved while blocked. NOT blocked by jump_slash (slash shot), charge,
-	# reload (switching interrupts it) or switch.
+	# reload (switching interrupts it) or switch. Footage: a ground slash can't be
+	# cut by a switch, but its recovery can (the gun comes out as the swing ends).
 	&"switch": [&"tumble", &"wall", &"slash1", &"slash2", &"slash3", &"slash4",
-		&"slash_return", &"uppercut", &"guard", &"shoot",
+		&"uppercut", &"guard", &"shoot",
 		&"charged_slash", &"air_massive", &"air_massive_land"],
 	# (ref) Shooting works while tumbling/rolling; not while drawing or reloading.
 	&"shoot": [&"reload", &"switch", &"wall_walk"],

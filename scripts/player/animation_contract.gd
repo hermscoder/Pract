@@ -68,7 +68,7 @@ static func _movement(p: Player, flip: StringName) -> Dictionary:
 			# Sword out: dash (no roll). Gun out: roll.
 			var d := _dir_name(p, p.dash_dir())
 			if p.dash_is_roll:
-				return _entry(["roll_" + d, "roll_forward", "dash_" + d, "dash_forward"], false, p.dash_duration)
+				return _entry(["roll_" + d, "roll_forward", "dash_" + d, "dash_forward"], false, p.roll_duration)
 			return _entry(["dash_" + d, "dash_forward"], false, p.dash_duration)
 		Player.State.WALL_RUN:
 			var right := p.wall_run_dir.cross(Vector3.UP)
