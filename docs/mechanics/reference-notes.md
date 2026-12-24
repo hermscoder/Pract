@@ -111,3 +111,21 @@ and you're guarding part of the time.
   Shift cuts the slash at any point. At 0.07 s after the click the sword only
   loops (no hit); at 0.10–0.26 s the swing lands first. This matches slash 1's
   hit at 0.10 s and the uncommitted-hit rule.
+
+## Wall climb (reference source + footage, 2026-12-24)
+- The forward run up a wall needs the player to be **landed**. It can't start
+  in mid-air, and there's no other limit on it.
+- Landing = a floor surface within 1 unit below the feet while vertical speed
+  is under 1. The surface's slope is never checked, so any surface under the
+  feet counts. Touching a wall alone never counts as landing.
+- Run-up end (backflip): +1400 up. Holding forward sets the horizontal speed to
+  50 away from the wall; otherwise 300 away is added.
+- An air slash during or after the backflip ends the flip with **no velocity
+  change** and re-enables tumbling. Air steering stays on (0.05 of input, about
+  3.5 m/s² max), so holding W toward the wall drifts you back into it.
+- Guard is blocked during the run-up and the backflip, until an air slash,
+  landing, or a wall hang clears it.
+- Footage shows climbs made of repeated run-up → backflip → slash (→ guard)
+  cycles about 1.2–1.5 s apart, with a still "running" moment against the wall
+  between them. It is still unclear what the player stands on there; see
+  the open question in the session notes.
