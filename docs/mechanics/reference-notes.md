@@ -107,3 +107,7 @@ and you're guarding part of the time.
 - Sword dash: 0.34–0.36 s, with a blue glow on forward dashes.
 - Single slash, click to idle: 0.54–0.60 s (slash 1 0.45 + recovery 0.15).
 - Guard tap: 0.37–0.40 s of visible motion.
+- Dash → slash → Shift (6 rounds): the slash cuts the dash about 0.2 s in.
+  Shift cuts the slash at any point. At 0.07 s after the click the sword only
+  loops (no hit); at 0.10–0.26 s the swing lands first. This matches slash 1's
+  hit at 0.10 s and the uncommitted-hit rule.

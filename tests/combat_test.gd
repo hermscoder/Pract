@@ -256,6 +256,22 @@ func _item10_butterfly() -> void:
 	_check(dummy.hits_taken == 0, "ground: slash → guard erases the hit (hits %d)" % dummy.hits_taken)
 	await _wait_combat_idle(1.0)
 
+	# Footage: Shift ~0.07 s after the click = the sword only loops, no hit;
+	# Shift ~0.14 s after = the swing lands, then the guard cuts the recovery.
+	for case in [[0.07, 0], [0.14, 1]]:
+		await _reset()
+		_send("attack", true)
+		await _secs(case[0])
+		_send("attack", false)
+		_send("guard", true)
+		await _secs(0.03)
+		var guarding: bool = player.combat.action == &"guard"
+		_send("guard", false)
+		await _secs(0.1)
+		_check(guarding and dummy.hits_taken == case[1],
+			"ground: Shift %.2f s after the click guards, hits %d (got %d, guard %s)" % [case[0], case[1], dummy.hits_taken, guarding])
+		await _wait_combat_idle(1.0)
+
 	# Air butterfly (guide): jump → slash on the way up → tap guard → land → repeat.
 	# Damage goes out on the click frame, so the guard right after doesn't erase it.
 	var hits := 0
