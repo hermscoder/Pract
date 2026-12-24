@@ -7,6 +7,7 @@ const SPAWN := Vector3(0, 1, 0)
 var player: Player
 var rig: CameraRig
 var _hud: Label
+var _ammo: Label
 var _top_speed := 0.0
 
 
@@ -44,6 +45,15 @@ func _physics_process(_delta: float) -> void:
 func _process(_delta: float) -> void:
 	if Input.is_action_just_pressed("toggle_debug"):
 		_hud.visible = not _hud.visible
+	var cw := player.combat.weapon()
+	if cw.kind == Weapon.Kind.GUN:
+		var reloading := player.combat.action == &"reload"
+		_ammo.text = "%s  %s" % [cw.display_name, "RELOADING" if reloading
+			else ("EMPTY  (R)" if cw.ammo == 0 else "%d / %d" % [cw.ammo, cw.magazine])]
+		_ammo.modulate = Color(1, 0.45, 0.35) if cw.ammo == 0 else Color.WHITE
+	else:
+		_ammo.text = cw.display_name
+		_ammo.modulate = Color.WHITE
 	if _hud.visible:
 		var c := player.combat
 		_hud.text = "FPS %d\nstate  %s\naction %s\nweapon %s%s%s\nspeed  %.1f m/s\ntop    %.1f m/s\n\n%s" % [
@@ -94,6 +104,18 @@ func _build_environment() -> void:
 func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	# Always-on weapon / ammo readout, bottom right (reference HUD shows it too).
+	_ammo = Label.new()
+	_ammo.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_ammo.offset_left = -260
+	_ammo.offset_top = -60
+	_ammo.offset_right = -20
+	_ammo.offset_bottom = -16
+	_ammo.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_ammo.add_theme_font_size_override("font_size", 24)
+	_ammo.add_theme_color_override("font_outline_color", Color.BLACK)
+	_ammo.add_theme_constant_override("outline_size", 6)
+	layer.add_child(_ammo)
 	_hud = Label.new()
 	_hud.position = Vector2(16, 12)
 	_hud.add_theme_font_size_override("font_size", 16)
