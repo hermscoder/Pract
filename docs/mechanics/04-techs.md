@@ -29,7 +29,7 @@ tumble in a new direction → …
   tumble, zigzagging left/right.
 - A dash pressed during the guard is buffered (0.2 s) and fires as the guard ends.
 
-**Air:** tumble → **LMB** (a *jump slash* ends the tumble; no freeze, 0.8 s
+**Air:** tumble → **LMB** (a *jump slash* ends the tumble; no freeze, no
 cooldown) → **RMB together with LMB**, or **E** → release → tumble again. This is
 how you go left then right (then left…) in one jump.
 - Acceptance:
