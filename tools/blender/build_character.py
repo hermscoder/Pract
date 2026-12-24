@@ -22,7 +22,9 @@ system asset pack. Animations made with Moveset Free are ours (no credit require
 
 import addon_utils
 import bpy
+from mathutils import Vector
 import importlib
+import math
 import os
 import sys
 
@@ -61,38 +63,64 @@ def select_only(objs):
     bpy.context.view_layer.objects.active = objs[0]
 
 
-# Closed fists: curl (degrees about each finger bone's local X) per joint. Hands
-# are not a focus, and a fixed fist reads better than procedural fingers.
-FIST = {"1": -70.0, "2": -95.0, "3": -70.0}
-THUMB = {"1": (0.0, 0.0, 25.0), "2": (-35.0, 0.0, 0.0), "3": (-45.0, 0.0, 0.0)}
+# Closed fists. Hands are not a focus, so every clip gets a fixed fist instead of
+# procedural fingers. Each joint bends straight toward the palm: the bend axis is
+# worked out from the hand's geometry (knuckle line x hand direction), so it does
+# not depend on how the rig happens to orient its finger bones.
+FIST = (88.0, 100.0, 75.0)          # degrees, knuckle -> fingertip
+THUMB = (20.0, 20.0, 60.0)          # degrees, base -> tip; folds over the fingers
+THUMB_MIX = -0.5                    # <0 keeps the thumb on the outside of the curled fingers
 FINGERS = ("Index", "Middle", "Ring", "Pinky")
 
 
-def _finger_rotation(bone_name):
-    """Euler (radians) for a finger bone in the fist pose, or None."""
-    import math
-    for side in ("Left", "Right"):
+def _fist_pose(rig):
+    """{bone name: Euler XYZ} for both hands in a closed fist."""
+    from mathutils import Quaternion
+    bones, W = rig.data.bones, rig.matrix_world.to_3x3()
+    pose = {}
+    for side, sg in (("Left", 1.0), ("Right", -1.0)):
+        p = "mixamorig:" + side + "Hand"
+        hand, idx, mid, pnk = (bones.get(p + s) for s in ("", "Index1", "Middle1", "Pinky1"))
+        if not (hand and idx and mid and pnk):
+            continue
+        hd = (W @ (mid.head_local - hand.head_local)).normalized()   # along the hand
+        fw = W @ (idx.head_local - pnk.head_local)                    # across the knuckles
+        fw = (fw - hd * fw.dot(hd)).normalized()
+        palm = (-sg * fw.cross(hd)).normalized()                      # out of the palm
+
+        def bend(bone, deg, toward):
+            rest = W @ bone.matrix_local.to_3x3()
+            d = (rest @ Vector((0, 1, 0))).normalized()
+            axis = d.cross(toward)
+            if axis.length < 1e-6:
+                return
+            local = (rest.inverted() @ axis.normalized()).normalized()
+            pose[bone.name] = Quaternion(local, math.radians(deg)).to_euler("XYZ")
+
         for f in FINGERS:
-            for j, deg in FIST.items():
-                if bone_name == "mixamorig:%sHand%s%s" % (side, f, j):
-                    return (math.radians(deg), 0.0, 0.0)
-        for j, (x, y, z) in THUMB.items():
-            if bone_name == "mixamorig:%sHandThumb%s" % (side, j):
-                sz = -1.0 if side == "Right" else 1.0
-                return (math.radians(x), math.radians(y), math.radians(z) * sz)
-    return None
+            for j, deg in enumerate(FIST, 1):
+                b = bones.get(p + f + str(j))
+                if b:
+                    bend(b, deg, palm)
+        across = (palm * THUMB_MIX - fw).normalized()  # thumb lies over the fingers, toward the pinky
+        for j, deg in enumerate(THUMB, 1):
+            b = bones.get(p + "Thumb" + str(j))
+            if b:
+                bend(b, deg, across)
+    return pose
 
 
 def fist_hands(rig, actions):
     """Replace finger motion in every action with a constant closed fist."""
-    fingers = [pb for pb in rig.pose.bones if _finger_rotation(pb.name) is not None]
+    pose = _fist_pose(rig)
+    fingers = [pb for pb in rig.pose.bones if pb.name in pose]
     rig.animation_data_create()
     for act in actions:
         rig.animation_data.action = act
         start, end = act.frame_range
         for pb in fingers:
             pb.rotation_mode = "XYZ"
-            pb.rotation_euler = _finger_rotation(pb.name)
+            pb.rotation_euler = pose[pb.name]
             path = 'pose.bones["%s"]' % pb.name
             for fc in [fc for fc in _fcurves(act) if fc.data_path.startswith(path)]:
                 _remove_fcurve(act, fc)
