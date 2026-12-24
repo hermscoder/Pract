@@ -512,7 +512,7 @@ def sword_idle(rig, act):
 # the walk's swing. Targets ride on the hips so the hand follows the bob.
 SWORD_WALK_CLIPS = ("run",)
 WALK_LEAN_DEG = 4.0                        # torso leans forward
-WALK_SWORD_HAND = (0.33, 0.04, -0.13)      # wrist from the hip joint: out, up, forward
+WALK_SWORD_HAND = (0.22, 0.04, -0.12)      # wrist from the hip joint: out, up, forward
 WALK_BLADE_DIR = (0.55, -0.8, 0.25)        # blade: out, up, forward (normalized)
 WALK_PALM_DIR = (-1.0, -0.3, 0.0)          # palm faces the thigh (arm hanging, thumb forward)
 WALK_SWAY = 0.012                          # m the held hand sways with each step
