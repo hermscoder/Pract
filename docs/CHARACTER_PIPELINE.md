@@ -106,11 +106,14 @@ elbow search prefers the forearm parallel to it. Guns follow the swords'
 convention: handle +Y, barrel +X; `assets/models/shotgun.glb` (from
 `shotgun.sculta`) is a test prop, cycled with W in the viewer.
 Grips: the sword jumps (`jump_up`, `fall`) key `arm_idle: 1`, so the sword arm,
-hand and fingers are exactly the idle's. Gun clips give `handle` as well as the
-barrel, and `_gun_arm` tries elbows around the shoulder-wrist axis (from rest)
-until the capped wrist lands both; `idle_gun` / `run_gun` are the sword idle and
-walk with that gun hold (`GUN_HOLD`) layered on every frame. The build prints
-`GUN_DIAG` (barrel and handle error).
+hand and fingers are exactly the idle's. Gun clips give `handle` (where the grip's top, toward the receiver, points) as
+well as the barrel; `_arm_pose` tries elbows around the shoulder-wrist axis
+(from rest, warm-started from the last frame) until the wrist (up to 70° for a
+gun) lands the hand. The gun is two-handed (`two: 1`, footage): upright beside
+the right shoulder, the free fist on the pump at `GUN_PUMP` in the grip frame
+(from shotgun.sculta). Only the rolls are one-handed. `idle_gun` / `run_gun` are
+the sword idle and walk with `GUN_UP`'s hold on every frame. The build prints
+`GUN_DIAG` (barrel/handle error, pump gap).
 Gun rolls (`roll_forward/back/left/right`, 0.75 s) add whole-body keys:
 `pitch` (somersault) and `roll` (sideways) turn the body about the chest, and
 `drop` lowers it; legs and arms are placed in the turned body's frame. Forward:

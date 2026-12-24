@@ -576,7 +576,8 @@ def sword_walk(rig, act):
 #   feet  {"Left"/"Right": (out, up, forward) m from the rest ankle}; air = feet not planted
 #   pitch / roll  deg the whole body turns about the chest: somersault (+ = head
 #         forward) / sideways (+ = toward the sword side); drop m it is lowered
-#   handle  gun clips: where the grip's handle (top, index side) points; sets the palm
+#   handle  gun clips: where the grip's top (toward the receiver) points; sets the palm
+#   two   gun clips: 1 = the free hand holds the pump (two-handed), 0 = free arm
 #   arm_idle  1 = the sword arm, hand and fingers keep the idle's own pose (relative
 #         to the shoulder), so the grip looks exactly as in the idle
 #   idle  1 = the sword idle's own pose (blended per bone), so a clip can start or
@@ -585,7 +586,7 @@ def sword_walk(rig, act):
 # length, so the key on the hit time (ANIMATION_CONTRACT.md) is the contact pose.
 READY = {"hand": (0.30, -0.37, 0.12), "blade": (0.55, -0.55, 0.6), "palm": (0, -1, 0),
          "elbow": (0.6, -0.3, -0.8), "free": (0.22, -0.30, 0.10), "twist": 0.0, "lean": 5.0,
-         "crouch": 0.035, "head": 0.4, "idle": 0.0, "pitch": 0.0, "roll": 0.0, "drop": 0.0, "arm_idle": 0.0, "handle": (0.0, 0.0, 0.0),
+         "crouch": 0.035, "head": 0.4, "idle": 0.0, "pitch": 0.0, "roll": 0.0, "drop": 0.0, "arm_idle": 0.0, "handle": (0.0, 0.0, 0.0), "two": 0.0,
          "feet": {"Left": (0.06, 0.0, 0.0), "Right": (0.06, 0.0, 0.0)}}
 IDLE = {"idle": 1.0}                        # exactly the sword idle's first frame
 LUNGE = {"Left": (0.10, 0.0, 0.16), "Right": (0.10, 0.0, -0.14)}     # left foot forward
@@ -666,13 +667,15 @@ TORSO_RADIUS = 0.15                         # m: body capsule the sword arm stay
 # kicked up behind. With the sword the arm stays low and out, blade leaning
 # down and back; with the shotgun it is held straight up at the right shoulder.
 # Clips ending in _gun aim the gun's barrel (grip X) instead of the blade.
-GUN_HANDLE = (-0.25, 0.0, 1.0)              # gun up: handle forward, palm toward the head
+GUN_HANDLE = (0.1, 0.0, -1.0)               # grip top toward the chest: the pistol grip points ahead
 AIR = {"Left": (0.03, 0.06, 0.06), "Right": (0.05, 0.30, -0.24)}
 AIR2 = {"Left": (0.03, 0.02, 0.10), "Right": (0.05, 0.26, -0.20)}
 AIR_SWORD = {"arm_idle": 1, "lean": 3, "feet": AIR, "air": 1}   # sword arm held as in the idle
-GUN_UP = {"hand": (0.20, 0.12, 0.14), "blade": (0.05, 1.0, 0.12), "elbow": (0.3, -1.0, 0.1),
-          "handle": GUN_HANDLE,
-          "free": (0.16, -0.14, 0.24), "lean": 3}
+# Gun ready (footage): shotgun upright in front of the right chest, both hands,
+# the right fist on the grip at the lower chest, the left on the pump, muzzle
+# leaning forward, beside the right shoulder (not in front of the face).
+GUN_UP = {"hand": (0.17, -0.12, 0.27), "blade": (0.04, 1.0, 0.38), "handle": GUN_HANDLE,
+          "two": 1, "lean": 3}
 AIR_GUN = dict(GUN_UP, feet=AIR, air=1)
 SWORD_CLIPS.update({
     "jump_up": [(0.0, dict(IDLE, arm_idle=1)), (0.18, AIR_SWORD), (0.36, AIR_SWORD)],
@@ -687,16 +690,19 @@ SWORD_CLIPS.update({
 # drops keep the head clear of the floor while the root stays put.
 GUN_GROUND = dict(GUN_UP, crouch=0.06)
 TUCKED = {"Left": (0.05, 0.45, 0.25), "Right": (0.05, 0.45, 0.25)}
-ROLL_ARMS = {"hand": (0.20, 0.06, 0.24), "blade": (0.0, 1.0, 0.25), "elbow": (0.3, -1.0, 0.1),
-             "handle": GUN_HANDLE,
-             "free": (0.16, -0.06, 0.30)}
+# Rolling the gun is one-handed: arm reaching ahead in the dive, gun along it,
+# then tucked to the chest; the free arm swings out. Both hands again on landing.
+DIVE_ARMS = {"hand": (0.10, 0.52, 0.22), "blade": (0.0, 1.0, 0.35), "handle": (0.0, 0.0, -1.0),
+             "free": (0.30, 0.30, 0.25), "two": 0}
+ROLL_ARMS = {"hand": (0.18, 0.02, 0.26), "blade": (0.0, 1.0, 0.25), "handle": (0.0, 0.0, -1.0),
+             "free": (0.20, -0.05, 0.30), "two": 0}
 
 
 def _roll(axis, sign, dive):
     k = dict(ROLL_ARMS, air=1)
     a = "pitch" if axis == "pitch" else "roll"
     return [(0.0, GUN_GROUND),
-            (0.10, dict(k, **dive)),
+            (0.10, dict(dict(k, **DIVE_ARMS), **dive)),
             (0.25, dict(k, feet=TUCKED, drop=0.62, **{a: sign * 110})),
             (0.40, dict(k, feet=TUCKED, drop=0.58, **{a: sign * 215})),
             (0.55, dict(k, feet=TUCKED, drop=0.40, **{a: sign * 310})),
@@ -825,40 +831,92 @@ def _set_q(pb, q):
         pb.rotation_euler = q.to_euler(pb.rotation_mode)
 
 
-def _gun_arm(arm, fore, hand, target, barrel, handle, g_edge, g_axis, torso, steps=24):
-    """Place the gun arm: try elbows around the shoulder-wrist axis and keep the
-    one whose (capped) wrist lands the barrel and handle best, elbow out of the body."""
+_POLE_CACHE = {}                            # arm -> last best elbow step (frames run in order)
+GUN_WRIST_MAX_DEG = 70.0                    # a gun grip bends the wrist back further than a cut
+
+
+def _arm_pose(arm, fore, hand, target, want, torso, steps=24, max_deg=GUN_WRIST_MAX_DEG):
+    """Place an arm: wrist at `target`, hand as near the armature-space orientation
+    `want` as the capped wrist allows. Elbows around the shoulder-wrist axis are
+    tried from rest (no twist left over from the clip below) and the best kept,
+    with the elbow out of the body. Returns the remaining hand error (rad)."""
     from mathutils import Quaternion
-    rest = hand.bone.matrix_local.to_3x3()
     sh = arm.head.copy()
     ax = (target - sh).normalized()
     ref = Vector((0, 0, 1)) if abs(ax.z) < 0.9 else Vector((1, 0, 0))
     u = ax.cross(ref).normalized()
     v = ax.cross(u)
-    want = None
+    wq = want.to_quaternion()
     best = None
-    for i in range(steps + 1):
-        if i == steps:
+    last = _POLE_CACHE.get(arm.name)
+    tries = (list(range(0, steps, 3)) + ([(last + d) % steps for d in range(-3, 4)] if last is not None else []))
+    tries = sorted(set(tries)) + [None]
+    for i in tries:
+        if i is None:
             pole = best[1]
+            _POLE_CACHE[arm.name] = best[2]
         else:
             ang = 2 * math.pi * i / steps
             pole = u * math.cos(ang) + v * math.sin(ang)
-        for pb in (arm, fore, hand):                  # from rest: no twist left over from the idle
+        for pb in (arm, fore, hand):
             _set_q(pb, Quaternion())
             pb.scale = (1.0, 1.0, 1.0)
         bpy.context.view_layer.update()
         _two_bone(arm, fore, target, pole)
-        want = _aim_hand(fore, hand, g_edge, barrel, g_axis, handle)
-        _natural_wrist(fore, hand, want, SLASH_WRIST_MAX_DEG)
-        if i == steps:
-            return
-        hm = hand.matrix.to_3x3() @ rest.inverted() @ rest
-        err = ((hm @ g_edge).normalized().angle(barrel) * 2 +
-               (hm @ g_axis).normalized().angle(handle.normalized()))
+        _natural_wrist(fore, hand, want, max_deg)
+        if i is None:
+            return best[0]
+        err = hand.matrix.to_3x3().normalized().to_quaternion().rotation_difference(wq).angle
         clear = _seg_dist(fore.head, torso[0], torso[1]) - torso[2]
         err += max(0.0, 0.05 - clear) * 40
         if best is None or err < best[0]:
-            best = (err, pole)
+            best = (err, pole, i)
+
+
+def _gun_arm(arm, fore, hand, target, barrel, handle, g_edge, g_axis, torso):
+    """Gun hand: wrist at `target`, barrel (grip X) along `barrel`, the grip's
+    top (grip Y, toward the receiver) toward `handle`."""
+    _arm_pose(arm, fore, hand, target, _aim_hand(fore, hand, g_edge, barrel, g_axis, handle), torso)
+
+
+# Two-handed gun: the free hand closes on the pump. Its place on the gun, in the
+# grip frame (X = barrel, Y = up the grip to the receiver, from the grip centre),
+# matches assets/models/shotgun.sculta.
+GUN_PUMP = (0.25, 0.076, 0.0)
+
+
+def _grip_world(rig, hand, side):
+    """(centre, barrel X, receiver Y) of `side`'s grip for the hand's current pose."""
+    sg = 1.0 if side == "Left" else -1.0
+    hb, hd, axis, palm, centre = _grip_frame(rig.data.bones, "mixamorig:%sHand" % side, sg)
+    edge = (hd - axis * hd.dot(axis)).normalized()
+    m = hand.matrix @ hb.matrix_local.inverted()           # rest armature -> posed
+    r = m.to_3x3().normalized()
+    return m @ centre, (r @ edge).normalized(), (r @ axis).normalized()
+
+
+def _free_on_pump(rig, pbs, torso, o, w):
+    """Blend the free arm (weight w) onto the gun's pump: the free fist's own grip
+    axis along the barrel (index toward the muzzle), the palm on the pump from the
+    near side."""
+    if w <= 1e-4:
+        return
+    free = "Left" if SWORD_SIDE == "Right" else "Right"
+    g_hand = pbs["mixamorig:%sHand" % SWORD_SIDE]
+    c, gx, gy = _grip_world(rig, g_hand, SWORD_SIDE)
+    pump = c + gx * GUN_PUMP[0] + gy * GUN_PUMP[1]
+    arm, fore, hand = (pbs["mixamorig:%s%s" % (free, x)] for x in ("Arm", "ForeArm", "Hand"))
+    keep = {pb.name: _get_q(pb) for pb in (arm, fore, hand)}
+    la, lp = _grip_axes_local(rig, free)
+    want = _aim_hand(fore, hand, la, gx, lp, (gy - o * 0.8).normalized())
+    sg = 1.0 if free == "Left" else -1.0
+    hb, _, _, _, centre = _grip_frame(rig.data.bones, "mixamorig:%sHand" % free, sg)
+    c_local = hb.matrix_local.to_3x3().inverted() @ (centre - hb.head_local)
+    _arm_pose(arm, fore, hand, pump - want @ c_local, want, torso)
+    if w < 1.0 - 1e-4:
+        for pb in (arm, fore, hand):
+            _set_q(pb, keep[pb.name].slerp(_get_q(pb), w))
+        bpy.context.view_layer.update()
 
 
 def sword_clips(rig, idle_act):
@@ -885,6 +943,7 @@ def sword_clips(rig, idle_act):
     fps = scene.render.fps / scene.render.fps_base             # glTF times = frame / scene fps
     made, snap, last = [], {}, {}
     for name, keys in SWORD_CLIPS.items():
+        _POLE_CACHE.clear()
         act = bpy.data.actions.new(name)
         act.use_fake_user = True
         rig.animation_data.action = act
@@ -957,6 +1016,10 @@ def sword_clips(rig, idle_act):
                                       gun=_is_gun_clip(name)))
                 _natural_wrist(fore, hand, _blade_hand(fore, hand, aim_axis, dirn(P["blade"], o)),
                                SLASH_WRIST_MAX_DEG)
+            if _is_gun_clip(name):
+                _free_on_pump(rig, pbs, torso, R @ o, P["two"])
+                if os.environ.get("SWORD_DIAG") and P["two"] > 0.99 and any(abs(f / fps - kt) < 0.5 / fps for kt, _ in keys):
+                    _gun_diag(rig, pbs, "%s t=%.2f" % (name, f / fps), dirn(P["blade"], o), dirn(P["handle"], o))
             if os.environ.get("SWORD_DIAG") and any(abs(f / fps - kt) < 0.5 / fps for kt, _ in keys):
                 got = (hand.matrix.to_3x3() @ hand.bone.matrix_local.to_3x3().inverted() @
                        hand.bone.matrix_local.to_3x3() @ aim_axis).normalized()
@@ -1001,11 +1064,20 @@ def sword_clips(rig, idle_act):
     return made
 
 
-# Gun idle / run (footage): the gun is held straight up at the right shoulder,
-# muzzle up, elbow bent down, the same standing and running; legs, bob and the
-# free arm come from the sword idle / walk. GUN_HOLD is the wrist from the chest.
-GUN_HOLD = (0.20, 0.12, 0.14)
+# Gun idle / run (footage): GUN_UP's two-handed hold, the same standing and
+# running; legs and bob come from the sword idle / walk.
 GUN_OVERLAY = {"idle_gun": "idle", "run_gun": "run"}
+
+
+def _gun_diag(rig, pbs, name, barrel, handle):
+    """Print how well the gun hand and the pump hand landed."""
+    free = "Left" if SWORD_SIDE == "Right" else "Right"
+    c, gx, gy = _grip_world(rig, pbs["mixamorig:%sHand" % SWORD_SIDE], SWORD_SIDE)
+    pump = c + gx * GUN_PUMP[0] + gy * GUN_PUMP[1]
+    lc, lx, ly = _grip_world(rig, pbs["mixamorig:%sHand" % free], free)
+    print("GUN_DIAG %s barrel_err=%.0f handle_err=%.0f pump_gap=%.3f pump_axis_err=%.0f" % (
+        name, math.degrees(gx.angle(barrel)), math.degrees(gy.angle(handle.normalized())),
+        (lc - pump).length, math.degrees(ly.angle(gx))))
 
 
 def gun_overlay(rig, src, name):
@@ -1022,26 +1094,25 @@ def gun_overlay(rig, src, name):
     rig.animation_data.action = act
     hips = pbs["mixamorig:Hips"]
     arm, fore, hand = (pbs["mixamorig:%s%s" % (SWORD_SIDE, x)] for x in ("Arm", "ForeArm", "Hand"))
+    free = "Left" if SWORD_SIDE == "Right" else "Right"
+    free_arm = tuple(pbs["mixamorig:%s%s" % (free, x)] for x in ("Arm", "ForeArm", "Hand"))
     f0, f1 = int(act.frame_range[0]), int(act.frame_range[1])
+    _POLE_CACHE.clear()
     for f in range(f0, f1 + 1):
         scene.frame_set(f)
         hr = hips.matrix.to_3x3() @ hips_rest.to_3x3().inverted()
         chest = pbs["mixamorig:Spine2"].head.copy()
-        target = chest + hr @ (o * GUN_HOLD[0] + up * GUN_HOLD[1] + fwd * GUN_HOLD[2])
-        barrel = (hr @ (o * 0.05 + up + fwd * 0.12)).normalized()
+        def body(v):
+            return hr @ (o * v[0] + up * v[1] + fwd * v[2])
+        target = chest + body(GUN_UP["hand"])
+        barrel = body(GUN_UP["blade"]).normalized()
+        handle = body(GUN_UP["handle"])
         torso = (hips.head.copy(), pbs["mixamorig:Neck"].head.copy(), TORSO_RADIUS)
-        handle = hr @ (o * GUN_HANDLE[0] + up * GUN_HANDLE[1] + fwd * GUN_HANDLE[2])
         _gun_arm(arm, fore, hand, target, barrel, handle, g_edge, g_axis, torso)
-        want = _aim_hand(fore, hand, g_edge, barrel, g_axis, handle)
+        _free_on_pump(rig, pbs, torso, hr @ o, 1.0)
         if f == f0:
-            rest = hand.bone.matrix_local.to_3x3()
-            hm = hand.matrix.to_3x3() @ rest.inverted() @ rest
-            gb, gh = (hm @ g_edge).normalized(), (hm @ g_axis).normalized()
-            wb, wh = (want @ g_edge).normalized(), (want @ g_axis).normalized()
-            print("GUN_DIAG %s barrel_err=%.0f handle_err=%.0f | want-frame barrel_err=%.0f handle_err=%.0f" % (
-                name, math.degrees(gb.angle(barrel)), math.degrees(gh.angle(handle.normalized())),
-                math.degrees(wb.angle(barrel)), math.degrees(wh.angle(handle.normalized()))))
-        for pb in (arm, fore, hand):
+            _gun_diag(rig, pbs, name, barrel, handle)
+        for pb in (arm, fore, hand) + free_arm:
             _key_rot(pb, f)
     rig.animation_data.action = None
     print("GUN_OVERLAY", name, "from", src.name, "frames", f0, f1)
