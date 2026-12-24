@@ -70,7 +70,6 @@ const CANCELS := [
 const GUARD_MAX_TIME := 2.0         # (ref) guard ends by itself after this
 const GUARD_TOGETHER_WINDOW := 0.06 # both mouse buttons "together" (ref: same frame)
 const SLASH_QUEUE_TIME := 0.4       # (ref) next-slash press is remembered this long
-const JUMP_SLASH_COOLDOWN := 0.8    # (ref)
 const CHARGE_TIME := 1.7            # (ref: frame 52 of the charge animation at 30 fps)
 const CHARGED_DURATION := 15.0      # (ref) how long you stay charged
 const COUNTER_CHARGED_DURATION := 1.0  # (ref) charged this long after guarding a melee hit

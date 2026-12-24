@@ -199,6 +199,22 @@ func _item9_k_style() -> void:
 		and not player.is_on_floor(),
 		"air K-style: left → jump slash → guard → right in one jump (slash %s, guard %s, state %s)"
 		% [air_slash, air_guard, _state()])
+	# …and again right away: no jump slash cooldown (ref only times guns).
+	_send("attack", true)
+	await _secs(0.02)
+	var air_slash2 := player.combat.action == &"jump_slash"
+	_send("secondary", true)
+	await _secs(0.02)
+	var air_guard2 := player.combat.action == &"guard"
+	_send("secondary", false)
+	_send("attack", false)
+	Input.action_press("move_left")
+	await _tap("dash")  # pressed during guard_end: buffered, fires when it ends
+	await _secs(0.12)
+	Input.action_release("move_left")
+	_check(air_slash2 and air_guard2 and player.state == Player.State.DASH and player.velocity.x < -8.0,
+		"air K-style chains again within 0.8 s: right → jump slash → guard → left (slash %s, guard %s, state %s, h %.2f)"
+		% [air_slash2, air_guard2, _state(), player.height_above_floor()])
 	await _wait_for_state(Player.State.GROUND, 2.0)
 	await _wait_combat_idle(1.0)
 

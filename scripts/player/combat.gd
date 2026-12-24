@@ -31,7 +31,6 @@ var _down_at := {"attack": -INF, "secondary": -INF, "guard": -INF}
 var _fresh := {}
 var _first_slash_at := -INF
 var _uppercut_at := -INF
-var _jump_slash_ready_at := -INF
 var _guard_by_key := false
 var _hit_done := false
 var _enter_charge := false
@@ -211,10 +210,9 @@ func _try_slash() -> void:
 			_start(&"charged_slash")
 		return
 	if airborne:
-		if player.now() < _jump_slash_ready_at:
-			return
+		# No cooldown: the reference sets a 0.8 s melee timer here but only
+		# checks it for guns, so guard → jump slash chains freely (air K-style).
 		_consume_attack()
-		_jump_slash_ready_at = player.now() + Moves.JUMP_SLASH_COOLDOWN
 		player.end_dash()
 		player.end_wall_move()
 		player.wall_jump_lock = false  # (ref) a slash re-enables tumbling after a wall jump

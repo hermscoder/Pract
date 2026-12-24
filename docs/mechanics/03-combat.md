@@ -12,7 +12,8 @@ Timings in `scripts/player/moves.gd`; damage in `scripts/combat/weapon.gd`.
   even slightly off the ground (ref). Hits land 0.10 / 0.15 / 0.20 / 0.25 s
   into each slash (ref). After the combo: a short recovery you can tumble out of.
 - **Jump slash (LMB in the air)**, when rising or > 0.8 m up: no freeze,
-  0.8 s cooldown (ref). Ends a wall run, and lets you tumble again after a
+  **no cooldown**: the reference sets a 0.8 s timer but only checks it for
+  guns, so guard → jump slash chains freely (air K-style). Ends a wall run, and lets you tumble again after a
   wall jump (ref).
 - **Guard**: hold **LMB + RMB**, pressed together, or **RMB within 0.1 s of the
   first slash** (which cancels that slash before it can hit), or hold **E**
