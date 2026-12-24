@@ -43,6 +43,7 @@ var info_massive_targets: Array[Object] = []
 var _next_shot_at: Array[float] = []
 var _last_slot := 0
 var _switch_request := -1
+var _switched_mid_sword_dash := false
 var _reload_request := false
 var _rng := RandomNumberGenerator.new()
 
@@ -56,6 +57,16 @@ func _ready() -> void:
 
 func weapon() -> Weapon:
 	return loadout[slot]
+
+
+## The weapon that decides how you move (dash or roll). Half step (footage):
+## sword dash → switch to a gun DURING the dash → dash again while the gun is
+## still being drawn = another sword dash. A switch from standing still, then
+## a dash during the draw, is a normal roll (user test).
+func movement_weapon() -> Weapon:
+	if action == &"switch" and _switched_mid_sword_dash:
+		return loadout[_last_slot]
+	return weapon()
 
 
 ## Replace the weapons carried (slot 0 in hand). Each weapon keeps its own
@@ -95,6 +106,13 @@ func is_guarding() -> bool:
 
 func allows_dash() -> bool:
 	return not Moves.blocked(&"dash", busy_states())
+
+
+## (ref) A dash pressed during a ground slash starts, but the slash holds you
+## in place, so it plays out on the spot: the press is lost, no dash after the
+## slash (user footage confirms).
+func eats_dash() -> bool:
+	return action in [&"slash1", &"slash2", &"slash3", &"slash4"]
 
 
 ## What the player is busy with right now: the combat action plus movement
@@ -298,6 +316,8 @@ func _try_switch() -> void:
 	if Moves.blocked(&"switch", busy_states()):
 		return  # (ref) reserved: goes through the moment nothing blocks it
 	_switch_request = -1
+	_switched_mid_sword_dash = player.state == Player.State.DASH and not player.dash_is_roll \
+		and loadout[slot].kind == Weapon.Kind.SWORD
 	_last_slot = slot
 	slot = to
 	combo = 0

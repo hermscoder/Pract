@@ -159,3 +159,15 @@ and you're guarding part of the time.
 - Switching weapons cancels a reload; an empty gun can't fire (user believes
   the reference does the same, 2026-12-24). Two shotguns keep the
   switch-shot combo going.
+
+## Half step (source + footage + user tests, 2026-12-24)
+- Source: the weapon change itself has no animation, slash or tumble check, and
+  doesn't end a tumble in progress. Sword vs gun only sets the tumble speed
+  (1000 vs 900); dash vs roll comes from the weapon's animation set (data not in
+  the repo), so the exact cause of the half step can't be read from the code.
+- A dash started during a ground slash plays out on the spot (the slash zeroes
+  velocity every frame): the press is lost. User: "it won't dash after the slash".
+- A ground slash can't be cut by a switch (user test); an air slash can.
+- Switch from standing, then dash during the draw: roll (user test).
+- Footage: sword dash → switch mid-dash (gun appears, lunge carries on) → dash
+  back during the draw = sword lunge; a dash after the draw = 0.77 s roll.

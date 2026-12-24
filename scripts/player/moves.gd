@@ -79,7 +79,8 @@ const ACTIONS := {
 ## reference's per-action checks.
 const BLOCKED_BY := {
 	# (ref) Not blocked by jump_slash (light step), slash_return or any gun action.
-	# Slashes block it because a slash freezes you; the press waits in the buffer.
+	# Slashes block it because a slash freezes you; a press during a ground slash
+	# is lost (ref + footage: no dash after the slash). Others wait in the buffer.
 	# guard_end isn't listed: releasing the guard frees the dash at once (guide:
 	# "tap and release"; the reference's guard-exit animation length is unknown).
 	&"dash": [&"tumble", &"wall", &"guard", &"charge", &"uppercut",
@@ -105,7 +106,9 @@ const BLOCKED_BY := {
 	# (ref) Reserved while blocked. NOT blocked by jump_slash (slash shot), charge,
 	# reload (switching interrupts it) or switch. Footage: a ground slash can't be
 	# cut by a switch, but its recovery can (the gun comes out as the swing ends).
-	&"switch": [&"tumble", &"wall", &"slash1", &"slash2", &"slash3", &"slash4",
+	# Not blocked by a dash/roll either (ref: the weapon change has no tumble
+	# check; footage: the gun comes out mid-dash and the dash carries on).
+	&"switch": [&"wall", &"slash1", &"slash2", &"slash3", &"slash4",
 		&"uppercut", &"guard", &"shoot",
 		&"charged_slash", &"air_massive", &"air_massive_land"],
 	# (ref) Shooting works while tumbling/rolling; not while drawing or reloading.

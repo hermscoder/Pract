@@ -91,9 +91,23 @@ Shoot → switch weapon (reserved until the 0.25 s shot animation ends; footage:
 - **Slash shot:** jump → (dash) → LMB → **2** → the shotgun fires. Hold LMB
   through the draw, or click again after it. A click **during** the 0.35 s draw
   is dropped, as in the reference (guide: "hold instead"). Pressing 2 during
-  the dash also works: the switch waits until the slash ends the tumble.
+  the dash switches right away (the dash carries on), so the click is a shot.
 - **Light step:** jump → dash → LMB → dash. Dash isn't blocked by the jump
   slash, so no guard is needed.
+
+## Half step (item 14) · `needs playtest`
+Sword out: **dash** (e.g. left) → **2** during the dash → **dash back** while the
+gun is still being drawn (0.35 s). The second dash is a **sword dash**, not a
+roll, with the gun in hand. Rules (reference + footage + user tests):
+- A switch goes through mid-dash; the dash in progress keeps its style.
+- After a switch made during a sword dash, a dash started during the draw is a
+  sword dash. After the draw, or after a switch from standing, it's a roll.
+- A dash pressed during a ground slash is lost: the slash holds you in place,
+  and no dash comes after it. A ground slash can't be cut by a switch.
+- Acceptance:
+  - [x] Dash → 2 mid-dash → dash back = sword dash; standing switch → dash = roll;
+        dash during a ground slash is lost (automated)
+  - [ ] Playtest
 
 ## Wall chains (items 4–6)
 Wall run → wall jump → air dash → wall run on another wall … Mastering walls

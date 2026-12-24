@@ -57,7 +57,7 @@ func _run() -> void:
 	await _secs(0.3)
 
 	await _tap("weapon_2")
-	await _secs(0.3)
+	await _secs(Moves.timing(&"switch")["duration"] + 0.05)  # gun fully drawn
 	Input.action_press("move_left")
 	await _tap("dash")
 	await _secs(0.05)

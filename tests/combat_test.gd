@@ -18,6 +18,7 @@ func _run() -> void:
 	await _item11_charge_massive_uppercut()
 	await _item12_guns()
 	await _two_shotguns()
+	await _half_step()
 	finish()
 
 
@@ -32,7 +33,7 @@ func _item7_cancel_table() -> void:
 	_check(not b.call(&"dash", [&"jump_slash"]), "flow: dash interrupts a jump slash (light step)")
 	_check(not b.call(&"switch", [&"jump_slash"]) and b.call(&"switch", [&"slash1"]),
 		"flow: switch interrupts an air slash (slash shot), not a ground slash")
-	_check(b.call(&"switch", [&"tumble"]), "flow: switch is reserved until a tumble ends")
+	_check(not b.call(&"switch", [&"tumble"]), "flow: switch goes through mid-dash (ref: no tumble check)")
 	_check(not b.call(&"switch", [&"slash_return"]), "flow: switch cuts a ground slash's recovery (footage)")
 	_check(b.call(&"slash", [&"guard_end"]) and not b.call(&"dash", [&"guard_end"]),
 		"flow: no slash while the guard lowers (ref), but a dash is fine")
@@ -328,7 +329,10 @@ func _item10_butterfly() -> void:
 	# Slash shot WITH a dash: jump → dash → slash → 2 → shot, three ways of pressing.
 	for style: String in ["hold LMB", "click again after the draw", "2 pressed during the dash"]:
 		var r: Array = await _slash_shot_with_dash(style)
-		_check(r[0] and r[1], "slash shot (jump → dash → slash → 2 → shot), %s (slashed %s, shot %s)"
+		# 2 pressed during the dash now switches at once (the dash carries on),
+		# so the click is a shot, not a slash.
+		var want_slash := style != "2 pressed during the dash"
+		_check(r[0] == want_slash and r[1], "slash shot (jump → dash → slash → 2 → shot), %s (slashed %s, shot %s)"
 			% [style, r[0], r[1]])
 
 	# Light step (guide): jump → dash → slash → dash. Dash interrupts the jump slash.
@@ -617,3 +621,59 @@ func _two_shotguns() -> void:
 		"two shotguns: separate ammo (%d, %d)" % [c.loadout[1].ammo, c.loadout[2].ammo])
 	var std: Array[Weapon] = [Weapon.sword(), Weapon.shotgun(), Weapon.revolver()]
 	c.set_loadout(std)
+
+
+## Half step (footage + user tests): sword dash left → 2 mid-dash (the gun comes
+## out, the dash carries on) → dash right while the gun is still drawn = a
+## sword dash, not a roll. Switch from standing → dash during the draw = roll.
+## A dash pressed during a ground slash is lost.
+func _half_step() -> void:
+	var c := player.combat
+	await _reset()
+	Input.action_press("move_left")
+	await _tap("dash")
+	await _secs(0.1)
+	Input.action_release("move_left")
+	await _tap("weapon_2")
+	await _secs(0.02)
+	_check(c.weapon().kind == Weapon.Kind.GUN and player.state == Player.State.DASH and not player.dash_is_roll,
+		"half step: 2 mid-dash draws the gun, the sword dash carries on (%s, roll %s)" % [_state(), player.dash_is_roll])
+	await _secs(0.12)
+	Input.action_press("move_right")
+	await _tap("dash")  # buffered until the first dash ends, still inside the draw
+	Input.action_release("move_right")
+	var t := 0.0
+	while not (player.state == Player.State.DASH and player.dash_dir().x > 0.5) and t < 0.5:
+		await physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+	_check(player.dash_dir().x > 0.5 and not player.dash_is_roll and c.action == &"switch",
+		"half step: the dash back right is a sword dash during the draw (roll %s, action %s)" % [player.dash_is_roll, c.action])
+	await _wait_combat_idle(1.0)
+	await _tap("weapon_1")
+	await _wait_combat_idle(1.0)
+
+	# Control: switch from standing, dash during the draw → roll.
+	await _tap("weapon_2")
+	await _secs(0.1)
+	Input.action_press("move_left")
+	await _tap("dash")
+	await _secs(0.05)
+	Input.action_release("move_left")
+	_check(player.state == Player.State.DASH and player.dash_is_roll,
+		"switch from standing, dash during the draw: a roll (%s, roll %s)" % [_state(), player.dash_is_roll])
+	await _wait_combat_idle(1.5)
+	await _tap("weapon_1")
+	await _wait_combat_idle(1.0)
+
+	# A dash pressed during a ground slash is lost: no dash after the slash.
+	await _tap("attack")
+	await _secs(0.25)
+	Input.action_press("move_left")
+	await _tap("dash")
+	Input.action_release("move_left")
+	var dashed := false
+	for k in int(0.6 * Engine.physics_ticks_per_second):
+		await physics_frame
+		dashed = dashed or player.state == Player.State.DASH
+	_check(not dashed, "dash pressed during a ground slash: lost, no dash after it")
+	await _wait_combat_idle(1.0)

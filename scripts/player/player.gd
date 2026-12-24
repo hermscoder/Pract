@@ -590,11 +590,16 @@ func _try_dash() -> void:
 	if state == State.WALL_RUN or state == State.WALL_WALK:
 		return  # reference: no tumbling while on a wall
 	if not combat.allows_dash():
-		return  # e.g. mid-slash or guarding: stays buffered (K-style timing)
+		if combat.eats_dash():
+			_consume("dash")  # pressed mid ground slash: lost
+		return  # e.g. guarding: stays buffered (K-style timing)
 	_consume("dash")
-	# (ref) sword out: a 10 m/s tumble. Gun out: a 9 m/s roll.
-	dash_speed = combat.weapon().dash_speed
-	dash_is_roll = combat.weapon().kind == Weapon.Kind.GUN
+	# (ref) sword out: a 10 m/s tumble. Gun out: a 9 m/s roll. The style is
+	# fixed for the whole dash: switching mid-dash doesn't turn it into a roll.
+	# During a sword → gun draw it's still the sword dash (half step).
+	var mw := combat.movement_weapon()
+	dash_speed = mw.dash_speed
+	dash_is_roll = mw.kind == Weapon.Kind.GUN
 	_dash_dir = Vector3(_dash_request.x, 0.0, _dash_request.z).normalized()
 	# A tumble stops a fall but keeps an upward jump, so you can tumble left and
 	# then right within one jump. Chained tumbles still can't hover.

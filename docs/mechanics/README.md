@@ -37,6 +37,7 @@ playtest always.
 | 11 | Charge, massive (ground + air), uppercut, counter-charge | 03 | needs playtest |
 | 12 | Guns (shotgun, revolver), switching, switch cancel, reload, gun roll | 03/04 | needs playtest |
 | 13 | Run-up flip cancel and dash climb (no run-up in the air) | 02 | needs playtest |
+| 14 | Half step: sword dash → switch mid-dash → dash during the draw stays a sword dash | 04 | needs playtest |
 
 Items 7–12 overlap with M2 (combat). That's intended: K-style can't exist
 without slash and block, so they come early as movement tools first.
