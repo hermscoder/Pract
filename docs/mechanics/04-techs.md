@@ -1,26 +1,35 @@
-# 04 · Cancel system and techs
+# 04 · Action flow and techs
 
-In the reference games, techs like K-style and butterfly came from accidental
-animation cancels. Pract makes them **explicit rules**: one cancel table that the
-code reads. To add, remove, or rebalance a tech, change a row.
+In the reference game, techs like K-style, butterfly and slash shot aren't
+coded moves. They come out of how actions interrupt each other. Pract uses the
+**same model**, so techs emerge the same way instead of being added one by one.
 
-## Item 7: Cancel table · `done`
-Lives in **`scripts/player/moves.gd`**: `ACTIONS` (timing of every combat action:
-duration, hit window, freeze / no-move / no-jump / dash-ok flags) and `CANCELS`
-(rows of "from X, between t0 and t1 seconds in, Y may start"). The combat code
-asks `Moves.can_cancel(from, into, t)`; change a row to change a tech.
+## Item 7: Action flow · `done`
+Lives in **`scripts/player/moves.gd`**:
+- **Busy states**: the current combat action (slash1…4, slash_return,
+  jump_slash, guard, guard_end, uppercut, charge, massives, shoot, reload,
+  switch) plus movement states (`tumble`, `wall`, `wall_walk`).
+- **`BLOCKED_BY`**: for each input (dash, jump, slash, guard, uppercut, switch,
+  shoot, reload), the busy states that block it. **Anything not listed is
+  interrupted**: the new action starts and the old one ends.
+- **Blocked inputs wait**: dash buffered 0.2 s, jump 0.3 s (ref), slash 0.4 s
+  (ref), weapon switch reserved until allowed (ref). Each fires the moment
+  nothing blocks it.
+- **Hits**: slash 2–4 and the jump slash are **committed** when they start and
+  land even if interrupted (ref). Slash 1, the uppercut and the massives only
+  hit if still running (ref), which is why a guard 0.1 s into slash 1 erases it.
+- A weapon change drops the queued click (ref).
 
-| From | Window | Into | Why |
-|---|---|---|---|
-| tumble | any time | slash / jump slash / uppercut | K-style 1 (ref) |
-| slash 1 | first 0.1 s | guard | K-style 2: erases the hit (ref) |
-| uppercut | first 0.1 s | guard | (ref) |
-| jump slash | any time | guard | air K-style (ref) |
-| guard end | right away | tumble, slash, jump slash | K-style 3, double butterfly (guide: "tap and release") |
-| jump slash | any time | weapon switch | slash shot (ref) |
-| slash recovery | any time | tumble, guard | (ref) |
-| shot, reload | any time | weapon switch | switch cancel (ref) |
-| shot, reload, switch | any time | tumble/roll | guns don't lock movement (ref) |
+The lists come from the reference's per-action checks. Highlights:
+
+| Input | Blocked by | Not blocked by → techs |
+|---|---|---|
+| dash | tumble, wall, guard, charge, uppercut, ground slashes, massives | **jump slash** (light step), slash return, guns, guard *release* |
+| slash | other slashes (queued), slash return, jump slash, uppercut, guard, massives | **tumble, wall run** (K-style 1) |
+| guard | tumble, wall, guard, massives | **slashes, jump slash, uppercut** (K-style 2, butterfly). From a slash you need the guard key, both buttons together, or RMB within 0.1 s of slash 1 |
+| switch | tumble, wall, ground slashes, slash return, uppercut, guard, shot animation, massives | **jump slash** (slash shot), charge, reload |
+| shoot | reload, switch (draw), wall walk | tumble/roll |
+| jump | tumble, ground slashes, slash return, uppercut, massives | guard, jump slash, guns |
 
 ## Item 9: K-style · `needs playtest`
 **Ground:** tumble → **LMB** (the slash ends the tumble) → **RMB within 0.1 s**
@@ -75,8 +84,16 @@ Press jump during a tumble: it fires the instant the tumble ends and, holding
 the direction, keeps ~9.5 m/s. There's no jump cancel; only a slash ends a tumble early.
 
 ## Switch cancel (part of item 12)
-Shoot → switch weapon → instantly ready. Shoot → switch to sword → slash
-(gun-sword combos).
+Shoot → switch weapon (reserved until the 0.12 s shot animation ends) → drawn in
+0.2 s → fire. Each gun keeps its own shot timer, so the new gun is ready at once.
+
+## Slash shot and light step
+- **Slash shot:** jump → (dash) → LMB → **2** → the shotgun fires. Hold LMB
+  through the draw, or click again after it. A click **during** the 0.2 s draw
+  is dropped, as in the reference (guide: "hold instead"). Pressing 2 during
+  the dash also works: the switch waits until the slash ends the tumble.
+- **Light step:** jump → dash → LMB → dash. Dash isn't blocked by the jump
+  slash, so no guard is needed.
 
 ## Wall chains (items 4–6)
 Wall run → wall jump → air dash → wall run on another wall … Mastering walls

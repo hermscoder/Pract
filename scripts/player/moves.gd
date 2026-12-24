@@ -1,78 +1,109 @@
 class_name Moves
 extends RefCounted
-## THE timing and cancel table. Every combat action's timing, and every rule
-## for what may interrupt what, lives here. To add, remove or rebalance a tech,
-## edit this file, not the logic.
+## THE action flow table: every combat timing, and what blocks what.
 ##
-## Times are seconds. Values marked (ref) come from the reference game's code
-## (docs/mechanics/reference-notes.md); the others are tuned guesses, because
-## the reference took them from animation lengths we don't have.
+## How the flow works (same model as the reference game):
+## - The player is in some **busy states**: the current combat action
+##   (slash1, guard, switch…) plus movement states (tumble, wall).
+## - Each **input** (dash, jump, slash, guard, switch…) lists the busy states
+##   that BLOCK it. Anything not listed doesn't block it, so the input wins:
+##   the new action starts and **interrupts** whatever was running.
+## - A blocked input isn't lost: it stays buffered (dash 0.2 s, jump 0.3 s,
+##   slash 0.4 s) or reserved (weapon switch) and fires the moment nothing blocks it.
+##
+## Techs are not coded one by one. They fall out of these lists:
+##   K-style       dash → slash (slash isn't blocked by tumble) → guard
+##                 (guard isn't blocked by slash) → dash (…by guard_end)
+##   Butterfly     jump → slash → guard: the jump slash's hit is committed on the click
+##   Light step    jump → dash → slash → dash: dash isn't blocked by jump_slash
+##   Slash shot    jump → slash → 2: switch isn't blocked by jump_slash, and a held
+##                 LMB fires as soon as the draw ends
+##   Switch cancel shoot → switch: each gun keeps its own shot timer
+## To change a tech, edit a list here, not the logic.
+##
+## Times are seconds. (ref) = from the reference game's code. The others are
+## tuned guesses, because the reference took them from animation files we don't have.
 
 ## Action timing.
 ##   duration: how long the action lasts (0 = until something ends it)
-##   hit:      [start, end] window where its hitbox is live (once per action)
-##   freeze:   velocity forced to zero and gravity off while active (ref: slash)
-##   no_move:  movement input ignored
-##   no_jump:  jump input ignored (stays buffered)
-##   dash_ok:  a tumble/roll may start during it (ref: allowed while using guns)
+##   hit:      when its hit happens (seconds in)
+##   commit:   "start" = the hit is locked in when the action starts and lands at
+##             `hit` even if the action gets interrupted (ref: delayed hit).
+##             Otherwise the hit only happens if the action is still running.
+##   freeze:   velocity forced to zero and gravity off while active (ref: ground slash)
+##   no_move:  movement input ignored (ref)
 const ACTIONS := {
-	# Ground combo. Hits land 0.1 s + 0.05 s per combo step in (ref).
-	&"slash1": {duration = 0.30, hit = [0.10, 0.16], freeze = true, no_move = true, no_jump = true},
-	&"slash2": {duration = 0.30, hit = [0.15, 0.21], freeze = true, no_move = true, no_jump = true},
-	&"slash3": {duration = 0.32, hit = [0.20, 0.26], freeze = true, no_move = true, no_jump = true},
-	&"slash4": {duration = 0.40, hit = [0.25, 0.31], freeze = true, no_move = true, no_jump = true},
+	# Ground combo. Hits at 0.1 s + 0.05 s per step (ref). Slash 1's hit is held
+	# back 0.1 s so a guard inside that window erases it (ref: the K-style cancel);
+	# slashes 2–4 are committed on the click (ref).
+	&"slash1": {duration = 0.30, hit = 0.10, freeze = true},
+	&"slash2": {duration = 0.30, hit = 0.15, commit = "start", freeze = true},
+	&"slash3": {duration = 0.32, hit = 0.20, commit = "start", freeze = true},
+	&"slash4": {duration = 0.40, hit = 0.25, commit = "start", freeze = true},
 	# Recovery after a combo stops (ref "shot return"). Movement allowed.
-	&"slash_return": {duration = 0.25, no_jump = true},
-	# Airborne slash (ref "jump shot"): no freeze. (ref) Its damage goes out on
-	# the click frame, so a guard right after it can't erase it: that's why the
-	# butterfly (jump → slash → guard) deals damage in the air but not on the ground.
-	&"jump_slash": {duration = 0.45, hit = [0.0, 0.08], no_move = true, no_jump = true},
-	# Guard: walk and jump allowed (ref). Ends on release after guard_end.
+	&"slash_return": {duration = 0.25},
+	# Airborne slash (ref "jump shot"): no freeze, hit on the click frame (ref).
+	&"jump_slash": {duration = 0.45, hit = 0.0, commit = "start"},
+	# Guard (ref: walk and jump allowed). Ends on release, through guard_end.
 	&"guard": {duration = 0.0},
 	&"guard_end": {duration = 0.08},
-	# Right mouse alone, sword, on the ground: launcher (ref hit at 0.18 s).
-	&"uppercut": {duration = 0.55, hit = [0.18, 0.26], no_move = true, no_jump = true},
-	# Hold left mouse after the first slash.
-	&"charge": {duration = 0.0, no_move = true, no_jump = true},
-	# Charged slash on the ground: area "massive" (ref hit at 0.3 s), frozen.
-	&"charged_slash": {duration = 0.75, hit = [0.30, 0.36], freeze = true, no_move = true, no_jump = true},
-	# Charged slash in the air: area "massive" (ref hit at 0.2 s), lasts until landing.
-	&"air_massive": {duration = 0.0, hit = [0.20, 0.26], no_move = true, no_jump = true},
-	&"air_massive_land": {duration = 0.37, no_move = true, no_jump = true},  # (ref 11 frames)
-	# Guns. Shot recovery comes from the weapon's own delay, not this table.
-	&"shoot": {duration = 0.12, dash_ok = true},
-	&"reload": {duration = 0.0, dash_ok = true},  # length = weapon reload_time
-	&"switch": {duration = 0.20, dash_ok = true},
+	# RMB alone, sword, on the ground: launcher. Hit at 0.18 s, only if still
+	# uppercutting (ref).
+	&"uppercut": {duration = 0.55, hit = 0.18, no_move = true},
+	# Hold LMB after the first slash.
+	&"charge": {duration = 0.0, no_move = true},
+	# Charged slash: area "massive". Ground: hit at 0.3 s, frozen (ref).
+	&"charged_slash": {duration = 0.75, hit = 0.30, freeze = true, no_move = true},
+	# Air: hit at 0.2 s, lasts until landing (ref), then 11 frames of recovery (ref).
+	&"air_massive": {duration = 0.0, hit = 0.20, no_move = true},
+	&"air_massive_land": {duration = 0.37, no_move = true},
+	# Guns. Fire rate comes from each weapon's own shot timer, not this table.
+	&"shoot": {duration = 0.12},
+	&"reload": {duration = 0.0},  # length = weapon reload_time
+	&"switch": {duration = 0.20},  # drawing the new weapon
 }
 
-## Cancel rules: [from, into, window_start, window_end, why].
-## "From action X, between start and end seconds into it, Y may start now."
-## A row with from = &"dash" means a tumble/roll (movement state).
-const CANCELS := [
-	[&"dash", &"slash", 0.0, INF, "K-style 1: a slash ends a tumble (ref)"],
-	[&"dash", &"jump_slash", 0.0, INF, "Air K-style: a jump slash ends an air tumble (ref)"],
-	[&"dash", &"uppercut", 0.0, INF, "Uppercut out of a tumble (ref)"],
-	# (ref) Guard only within 0.1 s of the first slash, before its hit at 0.10 s:
-	# on the ground a guard always erases the hit (pure K-style cancel).
-	[&"slash1", &"guard", 0.0, 0.10, "K-style 2: guard cancels the first slash (ref)"],
-	[&"uppercut", &"guard", 0.0, 0.10, "Guard within 0.1 s of an uppercut (ref)"],
-	[&"jump_slash", &"guard", 0.0, INF, "Air K-style: guard ends a jump slash (ref)"],
-	# Guide: "tap and release" the block; releasing unlocks the dash and the
-	# next slash at once (the next press is buffered anyway).
-	[&"guard_end", &"dash", 0.0, INF, "K-style 3: tumble as soon as the guard is released"],
-	[&"guard_end", &"slash", 0.0, INF, "Double butterfly: slash again right after the block"],
-	[&"guard_end", &"jump_slash", 0.0, INF, "Double butterfly: slash again right after the block"],
-	[&"jump_slash", &"switch", 0.0, INF, "Slash shot: an air slash doesn't lock switching (ref)"],
-	[&"slash_return", &"dash", 0.0, INF, "Tumble out of slash recovery (ref)"],
-	[&"slash_return", &"guard", 0.0, INF, "Guard out of slash recovery"],
-	[&"shoot", &"switch", 0.0, INF, "Switch cancel: swap weapons right after a shot (ref)"],
-	[&"reload", &"switch", 0.0, INF, "Switch cancel: swapping interrupts a reload (ref)"],
-	[&"switch", &"switch", 0.0, INF, "Keep scrolling through weapons"],
-	[&"slash_return", &"switch", 0.0, INF, "Swap weapons out of slash recovery"],
-	[&"guard_end", &"switch", 0.0, INF, "Swap weapons as a guard ends"],
-]
+## Input → busy states that block it. Busy states are action names plus
+## "tumble" (dash/roll), "wall" (wall run or walk) and "wall_walk".
+## Everything else is interrupted by the input. (ref) lists come from the
+## reference's per-action checks.
+const BLOCKED_BY := {
+	# (ref) Not blocked by jump_slash (light step), slash_return or any gun action.
+	# Slashes block it because a slash freezes you; the press waits in the buffer.
+	# guard_end isn't listed: releasing the guard frees the dash at once (guide:
+	# "tap and release"; the reference's guard-exit animation length is unknown).
+	&"dash": [&"tumble", &"wall", &"guard", &"charge", &"uppercut",
+		&"slash1", &"slash2", &"slash3", &"slash4",
+		&"charged_slash", &"air_massive", &"air_massive_land"],
+	# (ref) Guard, charge, jump slash and guns don't block jumping.
+	&"jump": [&"tumble", &"slash1", &"slash2", &"slash3", &"slash4", &"slash_return",
+		&"uppercut", &"charged_slash", &"air_massive", &"air_massive_land"],
+	# (ref) Ends a tumble or wall run. A click during a slash waits for that hit to
+	# finish, then chains the combo.
+	&"slash": [&"slash1", &"slash2", &"slash3", &"slash4", &"slash_return",
+		&"jump_slash", &"uppercut", &"guard",
+		&"charged_slash", &"air_massive", &"air_massive_land"],
+	# (ref) Interrupts slashes, the jump slash, the uppercut and the charge.
+	# Extra timing rule in the code: from a slash or uppercut you need the guard
+	# key or both buttons together, or RMB within GUARD_TIME of the first slash.
+	&"guard": [&"tumble", &"wall", &"guard", &"guard_end",
+		&"charged_slash", &"air_massive", &"air_massive_land"],
+	# (ref) Ends a tumble (uppercut out of a dash).
+	&"uppercut": [&"wall", &"guard", &"guard_end", &"uppercut", &"charge",
+		&"slash1", &"slash2", &"slash3", &"slash4",
+		&"charged_slash", &"air_massive", &"air_massive_land", &"reload", &"switch"],
+	# (ref) Reserved while blocked. NOT blocked by jump_slash (slash shot), charge,
+	# reload (switching interrupts it) or switch.
+	&"switch": [&"tumble", &"wall", &"slash1", &"slash2", &"slash3", &"slash4",
+		&"slash_return", &"uppercut", &"guard", &"shoot",
+		&"charged_slash", &"air_massive", &"air_massive_land"],
+	# (ref) Shooting works while tumbling/rolling; not while drawing or reloading.
+	&"shoot": [&"reload", &"switch", &"wall_walk"],
+	&"reload": [&"reload", &"switch"],
+}
 
 ## Other reference numbers.
+const GUARD_TIME := 0.1             # (ref) RMB this soon after the first slash = guard
 const GUARD_MAX_TIME := 2.0         # (ref) guard ends by itself after this
 const GUARD_TOGETHER_WINDOW := 0.06 # both mouse buttons "together" (ref: same frame)
 const SLASH_QUEUE_TIME := 0.4       # (ref) next-slash press is remembered this long
@@ -91,9 +122,14 @@ static func flag(action: StringName, key: String) -> bool:
 	return timing(action).get(key, false)
 
 
-## Can `into` start now, interrupting `from` that has run for `t` seconds?
-static func can_cancel(from: StringName, into: StringName, t: float) -> bool:
-	for row: Array in CANCELS:
-		if row[0] == from and row[1] == into and t >= row[2] and t <= row[3]:
+## Is `input` blocked by any of the busy `states`?
+static func blocked(input: StringName, states: Array) -> bool:
+	for s: StringName in BLOCKED_BY.get(input, []):
+		if states.has(s):
 			return true
 	return false
+
+
+## The busy states that block `input` (for debugging / the HUD).
+static func blockers(input: StringName, states: Array) -> Array:
+	return BLOCKED_BY.get(input, []).filter(func(s: StringName) -> bool: return states.has(s))

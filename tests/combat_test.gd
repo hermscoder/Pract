@@ -23,12 +23,17 @@ func _run() -> void:
 # --- Item 7 -------------------------------------------------------------------
 
 func _item7_cancel_table() -> void:
-	_check(Moves.can_cancel(&"dash", &"slash", 0.3), "table: a slash may end a tumble")
-	_check(Moves.can_cancel(&"slash1", &"guard", 0.05), "table: guard within 0.1 s of the first slash")
-	_check(not Moves.can_cancel(&"slash1", &"guard", 0.13), "table: no guard after 0.1 s into the first slash (ref)")
-	_check(not Moves.can_cancel(&"slash1", &"guard", 0.2), "table: no guard 0.2 s into the first slash")
-	_check(not Moves.can_cancel(&"slash2", &"guard", 0.05), "table: no guard from later combo hits")
-	_check(Moves.can_cancel(&"guard_end", &"dash", 0.0), "table: tumble as soon as the guard is released")
+	var b := func(input: StringName, states: Array) -> bool: return Moves.blocked(input, states)
+	_check(not b.call(&"slash", [&"tumble"]), "flow: a slash interrupts a tumble (K-style)")
+	_check(not b.call(&"guard", [&"slash1"]), "flow: guard interrupts a slash")
+	_check(b.call(&"dash", [&"guard"]) and not b.call(&"dash", [&"guard_end"]),
+		"flow: dash waits while guarding, goes as soon as the guard is released")
+	_check(not b.call(&"dash", [&"jump_slash"]), "flow: dash interrupts a jump slash (light step)")
+	_check(not b.call(&"switch", [&"jump_slash"]) and b.call(&"switch", [&"slash1"]),
+		"flow: switch interrupts an air slash (slash shot), not a ground slash")
+	_check(b.call(&"switch", [&"tumble"]), "flow: switch is reserved until a tumble ends")
+	_check(not b.call(&"dash", [&"shoot"]) and not b.call(&"dash", [&"reload"]), "flow: guns never block the dash")
+	_check(b.call(&"shoot", [&"switch"]), "flow: no shooting while drawing")
 
 
 # --- Item 8 -------------------------------------------------------------------
@@ -298,6 +303,73 @@ func _item10_butterfly() -> void:
 	await _tap("weapon_1")
 	await _wait_combat_idle(1.0)
 
+	# Slash shot WITH a dash: jump → dash → slash → 2 → shot, three ways of pressing.
+	for style: String in ["hold LMB", "click again after the draw", "2 pressed during the dash"]:
+		var r: Array = await _slash_shot_with_dash(style)
+		_check(r[0] and r[1], "slash shot (jump → dash → slash → 2 → shot), %s (slashed %s, shot %s)"
+			% [style, r[0], r[1]])
+
+	# Light step (guide): jump → dash → slash → dash. Dash interrupts the jump slash.
+	await _reset()
+	await _tap("jump")
+	await _secs(0.04)
+	await _dash_dir("move_left")
+	await _secs(0.05)
+	await _tap("attack")
+	await _secs(0.03)
+	var ls_slash := player.combat.action == &"jump_slash"
+	await _dash_dir("move_right")
+	await _secs(0.03)
+	_check(ls_slash and player.state == Player.State.DASH and player.velocity.x > 8.0,
+		"light step: jump → dash → slash → dash, no guard needed (slash %s, state %s)" % [ls_slash, _state()])
+	await _wait_for_state(Player.State.GROUND, 1.5)
+	await _wait_combat_idle(1.0)
+
+
+func _dash_dir(dir: String) -> void:
+	Input.action_press(dir)
+	await _tap("dash")
+	await physics_frame
+	Input.action_release(dir)
+
+
+## Returns [slashed, shot].
+func _slash_shot_with_dash(style: String) -> Array:
+	var c := player.combat
+	await _reset()
+	c.loadout[1].ammo = c.loadout[1].magazine
+	var ammo: int = c.loadout[1].ammo
+	var started: Array[StringName] = []
+	var on_start := func(a: StringName) -> void: started.append(a)
+	c.action_started.connect(on_start)
+	await _tap("jump")
+	await _secs(0.04)
+	Input.action_press("move_left")
+	await _tap("dash")
+	if style == "2 pressed during the dash":
+		await _secs(0.03)
+		await _tap("weapon_2")  # reserved while tumbling
+	await _secs(0.05)
+	Input.action_release("move_left")
+	_send("attack", true)
+	await _secs(0.02)
+	if style == "click again after the draw":
+		_send("attack", false)
+	if style != "2 pressed during the dash":
+		await _tap("weapon_2")
+	if style == "click again after the draw":
+		await _secs(Moves.timing(&"switch")["duration"] + 0.02)
+		await _tap("attack")
+	await _secs(0.3)
+	_send("attack", false)
+	var shot := c.loadout[1].ammo == ammo - 1
+	var slashed := started.has(&"jump_slash")
+	c.action_started.disconnect(on_start)
+	await _wait_for_state(Player.State.GROUND, 1.5)
+	await _tap("weapon_1")
+	await _wait_combat_idle(1.0)
+	return [slashed, shot]
+
 
 var _last_guarded := false
 
@@ -418,8 +490,8 @@ func _item12_guns() -> void:
 	await _secs(0.6)
 	await _tap("attack")  # fresh shotgun shot; its 1 s timer starts now
 	await _secs(0.02)
-	await _tap("weapon_3")
-	await _secs(0.22)
+	await _tap("weapon_3")  # (ref) reserved until the shot animation ends, then drawn
+	await _secs(Moves.timing(&"shoot")["duration"] + Moves.timing(&"switch")["duration"] + 0.03)
 	var hits_before := dummy.hits_taken
 	await _tap("attack")
 	await _secs(0.03)

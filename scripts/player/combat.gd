@@ -1,8 +1,10 @@
 class_name PlayerCombat
 extends Node
 ## Combat layer: the current action (slash, guard, …), weapons, and hits.
-## Timings and cancel rules come from Moves (scripts/player/moves.gd).
-## Movement (player.gd) asks this node whether it may move, jump or dash.
+## Timings and what-blocks-what come from Moves (scripts/player/moves.gd):
+## every input asks "is anything I'm busy with blocking this?" and, if not,
+## starts and interrupts the current action. Movement (player.gd) asks the same
+## for dash and jump.
 
 signal action_started(action: StringName)
 signal action_ended(action: StringName)
@@ -33,6 +35,8 @@ var _first_slash_at := -INF
 var _uppercut_at := -INF
 var _guard_by_key := false
 var _hit_done := false
+## Committed hits waiting to land (ref: delayed hits survive an interrupt).
+var _pending_hits: Array[Dictionary] = []
 var _enter_charge := false
 var info_massive_targets: Array[Object] = []
 ## (ref) each weapon has its own shot timer, so switching skips the delay.
@@ -42,8 +46,6 @@ var _switch_request := -1
 var _reload_request := false
 var _rng := RandomNumberGenerator.new()
 
-const SWORD_LOCKED := [&"guard", &"guard_end", &"uppercut", &"slash_return", &"charge",
-	&"charged_slash", &"air_massive", &"air_massive_land", &"jump_slash"]
 
 
 func _ready() -> void:
@@ -71,7 +73,7 @@ func blocks_move() -> bool:
 
 
 func blocks_jump() -> bool:
-	return Moves.flag(action, "no_jump")
+	return Moves.blocked(&"jump", busy_states())
 
 
 func is_guarding() -> bool:
@@ -79,8 +81,22 @@ func is_guarding() -> bool:
 
 
 func allows_dash() -> bool:
-	return action == &"" or Moves.flag(action, "dash_ok") \
-		or Moves.can_cancel(action, &"dash", action_time)
+	return not Moves.blocked(&"dash", busy_states())
+
+
+## What the player is busy with right now: the combat action plus movement
+## states. Inputs check these against Moves.BLOCKED_BY.
+func busy_states() -> Array[StringName]:
+	var s: Array[StringName] = []
+	if action != &"":
+		s.append(action)
+	if player.is_dashing():
+		s.append(&"tumble")
+	if player.is_on_wall_move():
+		s.append(&"wall")
+	if player.state == Player.State.WALL_WALK:
+		s.append(&"wall_walk")
+	return s
 
 
 # --- Input -------------------------------------------------------------------
@@ -178,21 +194,17 @@ func _finish_slash() -> void:
 	if combo == 1 and _enter_charge and _held["attack"]:
 		_start(&"charge")
 	elif combo < 4 and _buffered_attack():
-		_try_slash()  # chain straight into the next hit
+		_try_slash(true)  # chain straight into the next hit
 	else:
 		_start(&"slash_return")
 
 
-func _try_slash() -> void:
+## `chain`: called as a combo hit finishes, to roll into the next one.
+func _try_slash(chain := false) -> void:
 	if not _buffered_attack():
 		return
-	if action in SWORD_LOCKED and not (Moves.can_cancel(action, &"slash", action_time)
-			or Moves.can_cancel(action, &"jump_slash", action_time)):
-		return  # stays buffered (ref: no slash during these)
-	if String(action).begins_with("slash") and action_time < Moves.timing(action)["duration"]:
-		return  # wait for this hit to finish; the press stays queued
-	if player.is_dashing() and not Moves.can_cancel(&"dash", &"slash", player.state_time):
-		return
+	if not chain and Moves.blocked(&"slash", busy_states()):
+		return  # stays buffered and fires once nothing blocks it
 
 	var airborne := not player.is_on_floor() and (
 		player.velocity.y > Moves.JUMP_SLASH_RISING_SPEED
@@ -211,7 +223,7 @@ func _try_slash() -> void:
 			_start(&"charged_slash")
 		return
 	if not airborne and not player.is_on_floor() and player.height_above_floor() > 0.2 \
-			and not (String(action).begins_with("slash") and combo >= 2):
+			and not (chain and combo >= 2):
 		_consume_attack()  # (ref) falling, too low for a jump slash: the click is dropped
 		return
 	if airborne:
@@ -226,8 +238,7 @@ func _try_slash() -> void:
 		return
 
 	_consume_attack()
-	var continuing := String(action).begins_with("slash") and action != &"slash_return"
-	combo = (combo % 4) + 1 if continuing else 1
+	combo = (combo % 4) + 1 if chain else 1
 	player.end_dash()
 	_start(StringName("slash%d" % combo))
 	if combo == 1:
@@ -236,11 +247,9 @@ func _try_slash() -> void:
 
 
 func _try_guard() -> void:
-	if action == &"guard" or weapon().kind != Weapon.Kind.SWORD:
+	if weapon().kind != Weapon.Kind.SWORD or player.wall_jump_lock:
 		return
-	if player.is_dashing() or player.is_on_wall_move() or player.wall_jump_lock:
-		return  # (ref) no guard while tumbling, on a wall, or after a wall jump
-	if action in [&"charged_slash", &"air_massive", &"air_massive_land", &"guard_end"]:
+	if Moves.blocked(&"guard", busy_states()):
 		return
 
 	var by_key: bool = _fresh.has("guard")
@@ -250,12 +259,11 @@ func _try_guard() -> void:
 	if not by_key and not both:
 		return
 
-	var allowed := false
-	if action == &"" or action == &"charge":
-		allowed = by_key or together
-	elif Moves.can_cancel(action, &"guard", action_time):
-		allowed = by_key or together or action == &"slash1" or action == &"uppercut" \
-			or action == &"slash_return"
+	# (ref) The guard key or both buttons together always work. Otherwise: RMB
+	# within GUARD_TIME of the first slash, or LMB within GUARD_TIME of an uppercut.
+	var allowed := by_key or together \
+		or (_fresh.has("secondary") and player.now() - _first_slash_at <= Moves.GUARD_TIME) \
+		or (_fresh.has("attack") and player.now() - _uppercut_at <= Moves.GUARD_TIME)
 	if not allowed:
 		return
 
@@ -274,12 +282,13 @@ func _try_switch() -> void:
 	if to == slot or to >= loadout.size():
 		_switch_request = -1
 		return
-	if action != &"" and not Moves.can_cancel(action, &"switch", action_time):
-		return  # stays requested until allowed (e.g. after a slash)
+	if Moves.blocked(&"switch", busy_states()):
+		return  # (ref) reserved: goes through the moment nothing blocks it
 	_switch_request = -1
 	_last_slot = slot
 	slot = to
 	combo = 0
+	_consume_attack()  # (ref) a weapon change drops the queued click
 	_start(&"switch")
 	weapon_changed.emit(weapon())
 
@@ -290,7 +299,7 @@ func _try_reload() -> void:
 	if not (_reload_request or empty_trigger):
 		return
 	_reload_request = false
-	if w.ammo >= w.magazine or not (action == &"" or action == &"shoot"):
+	if w.ammo >= w.magazine or Moves.blocked(&"reload", busy_states()):
 		return
 	_start(&"reload")
 
@@ -299,10 +308,8 @@ func _try_shoot() -> void:
 	var w := weapon()
 	if not _held["attack"] or w.ammo <= 0:
 		return
-	if not (action == &"" or action == &"shoot"):
-		return  # switching or reloading
-	if player.state == Player.State.WALL_WALK:
-		return  # (ref) no shooting while running up a wall
+	if Moves.blocked(&"shoot", busy_states()):
+		return  # drawing, reloading, or running up a wall
 	if player.now() < _next_shot_at[slot]:
 		return
 	w.ammo -= 1
@@ -346,11 +353,7 @@ func _fire_pellet(from: Vector3, dir: Vector3, w: Weapon) -> void:
 func _try_uppercut() -> void:
 	if not _fresh.has("secondary") or _held["attack"]:
 		return
-	if not player.is_on_floor() or player.is_on_wall_move():
-		return
-	if not (action == &"" or action == &"slash_return"):
-		return
-	if player.is_dashing() and not Moves.can_cancel(&"dash", &"uppercut", player.state_time):
+	if not player.is_on_floor() or Moves.blocked(&"uppercut", busy_states()):
 		return
 	player.end_dash()
 	combo = 0
@@ -370,17 +373,26 @@ func on_melee_blocked() -> void:
 # --- Hits --------------------------------------------------------------------
 
 func _process_hit() -> void:
-	var window: Array = Moves.timing(action).get("hit", [])
-	if window.is_empty() or _hit_done or action_time < window[0]:
-		return
-	_hit_done = true
-	match action:
+	# Committed hits land even if their action was interrupted (ref).
+	for h: Dictionary in _pending_hits.duplicate():
+		if player.now() >= h["at"]:
+			_pending_hits.erase(h)
+			_do_hit(h["action"], h["combo"], h["weapon"])
+	# Uncommitted hits only happen if the action is still running.
+	var t := Moves.timing(action)
+	if t.has("hit") and not _hit_done and action_time >= t["hit"]:
+		_hit_done = true
+		_do_hit(action, combo, weapon())
+
+
+func _do_hit(a: StringName, step: int, w: Weapon) -> void:
+	match a:
 		&"slash1", &"slash2", &"slash3", &"slash4", &"jump_slash":
-			var dmg: int = weapon().slash_damage[clampi(combo - 1, 0, 3)]
-			_melee_box(weapon().slash_range, {damage = dmg, kind = &"slash", knockback = 2.0})
+			var dmg: int = w.slash_damage[clampi(step - 1, 0, 3)]
+			_melee_box(w.slash_range, {damage = dmg, kind = &"slash", knockback = 2.0})
 		&"uppercut":
-			_melee_box(weapon().slash_range, {damage = weapon().uppercut_damage, kind = &"uppercut",
-				knockback = 1.0, launch = weapon().uppercut_launch})
+			_melee_box(w.slash_range, {damage = w.uppercut_damage, kind = &"uppercut",
+				knockback = 1.0, launch = w.uppercut_launch})
 		&"charged_slash", &"air_massive":
 			_massive()
 
@@ -441,7 +453,11 @@ func _start(a: StringName) -> void:
 		action_ended.emit(action)
 	action = a
 	action_time = 0.0
-	_hit_done = false
+	var t := Moves.timing(a)
+	_hit_done = t.get("commit", "") == "start"
+	if _hit_done and t.has("hit"):
+		_pending_hits.append({at = player.now() + float(t["hit"]), action = a, combo = combo,
+			weapon = weapon()})
 	action_started.emit(a)
 
 
