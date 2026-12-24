@@ -466,6 +466,11 @@ func _after_move() -> void:
 		if n != Vector3.ZERO:
 			_wall_contact_time = _clock
 			_wall_contact_normal = n
+			if state == State.DASH and not is_on_floor() and n.dot(_dash_dir) < -0.7:
+				# Dashing head-on into a wall in the air stops the dash there, so a
+				# jump pressed on contact bounces off at once (dash → wall jump →
+				# slash → dash… climbs). Sliding along a wall keeps the dash.
+				_set_state(State.AIR)
 
 	match state:
 		State.GROUND:

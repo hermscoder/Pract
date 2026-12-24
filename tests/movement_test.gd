@@ -279,6 +279,35 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	await _wait_for_state(Player.State.GROUND, 4.0)
 
+	# Dash climb (user's clip): jump → dash into the wall → Space bounces off at
+	# once (the dash stops on head-on contact) → slash cancels the flip → dash
+	# into the wall again → … Each cycle climbs.
+	player.rotation.y = 0.0
+	player.teleport(Vector3(0, 0.05, -57.0))
+	await _secs(0.3)
+	await _tap("jump")
+	await _secs(0.1)
+	var heights: Array[float] = []
+	var cancelled := 0
+	for cycle in 2:
+		Input.action_press("move_forward")
+		await _tap("dash")
+		await _secs(0.3)
+		_check(player.state != Player.State.DASH, "dash climb %d: the dash stops at the wall (%s)" % [cycle + 1, _state()])
+		await _tap("jump")
+		await _secs(0.05)
+		var flipping: bool = player.wall_jump_lock and player.visual._flip_t >= 0.0
+		await _tap("attack")
+		await _secs(0.05)
+		if flipping and not player.wall_jump_lock and player.visual._flip_t < 0.0:
+			cancelled += 1
+		await _secs(0.15)
+		heights.append(player.global_position.y)
+		Input.action_release("move_forward")
+	_check(cancelled == 2, "dash climb: every backflip is cancelled by the slash (%d/2)" % cancelled)
+	_check(heights[1] > heights[0] + 2.5, "dash climb: each cycle climbs (%s)" % [heights])
+	await _wait_for_state(Player.State.GROUND, 4.0)
+
 	# Without the slash, the flip plays out: no wall stand, you fall back down.
 	player.teleport(Vector3(0, 0.05, -57.0))
 	await _secs(0.167)

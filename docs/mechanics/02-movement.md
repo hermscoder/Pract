@@ -91,6 +91,17 @@ The reference technique for climbing walls of any height:
   - [x] No slash → no stand (automated)
   - [ ] Playtest: feels like the reference climb
 
+## Dash climb · `needs playtest`
+Jump → **dash into the wall** → **Space** (wall bounce, a backflip off it) →
+**slash** cancels the flip → dash into the wall again → … Each cycle climbs
+about 4 m. A dash that hits a wall head-on in the air **stops at the wall**, so
+a jump pressed on contact bounces at once. Sliding along a wall keeps the
+dash. With a gun out, clicking just fires: only the sword's air slash cancels
+the flip.
+- Acceptance:
+  - [x] Two cycles, each flip cancelled, each one higher (automated)
+  - [ ] Playtest
+
 ## Item 6: Wall jump (bounce) · `done`
 - Press Space within **0.2 s** of touching a wall in the air, > 0.3 m above the
   floor, at most once per 0.5 s.
