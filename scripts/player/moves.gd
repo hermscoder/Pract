@@ -36,9 +36,12 @@ const ACTIONS := {
 	# Ground combo. Hits at 0.1 s + 0.05 s per step (ref). Slash 1's hit is held
 	# back 0.1 s so a guard inside that window erases it (ref: the K-style cancel);
 	# slashes 2–4 are committed on the click (ref).
-	&"slash1": {duration = 0.30, hit = 0.10, freeze = true},
+	# Lengths measured from reference footage (4 combos, 30 fps): swing-to-swing
+	# 0.46–0.50 / 0.27–0.34 / 0.33–0.46 s, slash 4 + recovery 0.57–0.63 s,
+	# full 4-hit combo 1.80–1.83 s.
+	&"slash1": {duration = 0.45, hit = 0.10, freeze = true},
 	&"slash2": {duration = 0.30, hit = 0.15, commit = "start", freeze = true},
-	&"slash3": {duration = 0.32, hit = 0.20, commit = "start", freeze = true},
+	&"slash3": {duration = 0.40, hit = 0.20, commit = "start", freeze = true},
 	&"slash4": {duration = 0.40, hit = 0.25, commit = "start", freeze = true},
 	# Recovery after a combo stops (ref "shot return"). Movement allowed.
 	&"slash_return": {duration = 0.25},

@@ -49,7 +49,7 @@ are used first if they exist (any movement clip + `_gun`).
 ## Combat clips (full body for now)
 | Clip | When | Loop | Gameplay length | Hit at | Falls back to |
 |---|---|---|---|---|---|
-| `slash1` … `slash4` | Ground combo hits | | 0.30 / 0.30 / 0.32 / 0.40 s | 0.10 / 0.15 / 0.20 / 0.25 s | `slash1` |
+| `slash1` … `slash4` | Ground combo hits | | 0.45 / 0.30 / 0.40 / 0.40 s | 0.10 / 0.15 / 0.20 / 0.25 s | `slash1` |
 | `slash_return` | Recovery after a combo | | 0.25 s | | `idle` |
 | `jump_slash` | Slash in the air (see notes below) | | 0.60 s | 0 s (on the click) | `slash1` |
 | `guard` | Holding guard | ✓ | | | |
@@ -74,6 +74,11 @@ torso **twisting round toward the camera** and the legs tucked (one knee up);
 the follow-through is held with the arms spread; a **finishing overhead
 diagonal swing** at +0.47 to +0.57 s; idle at +0.6 s. It always plays the full
 0.6 s: landing mid-slash keeps the tucked air pose on the ground until it ends.
+
+**Ground combo** (4 combos measured): slash 1 a diagonal downward cut with a
+short crouch, slash 2 a low horizontal sweep, slash 3 a rising cut, slash 4 a
+low sweep, then the recovery raises the sword overhead and lowers it to the
+side. A single slash holds its follow-through briefly, then recovers.
 
 **Jumps** (21 measured): 0.70 to 0.76 s in the air, the same with or without a
 slash. That matches Pract's 0.72 s.

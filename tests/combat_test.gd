@@ -63,12 +63,12 @@ func _item8_slash_and_guard() -> void:
 	Input.action_release("move_forward")
 	await _wait_combat_idle(1.0)
 
-	# Four quick presses: full combo, then recovery, then idle.
+	# Mashing LMB (how players do it): full combo, then recovery, then idle.
 	await _reset()
 	var seen := {}
-	for i in 4:
+	for i in 12:  # ~1.3 s of clicks: one full combo (1.8 s) and no second one
 		await _tap("attack")
-		for k in 30:
+		for k in 12:
 			await physics_frame
 			seen[player.combat.action] = true
 	_check(seen.has(&"slash1") and seen.has(&"slash2") and seen.has(&"slash3") and seen.has(&"slash4"),
@@ -389,7 +389,7 @@ func _bf_slash_guard() -> void:
 
 func _charge_up() -> void:
 	_send("attack", true)
-	await _secs(0.3 + Moves.CHARGE_TIME + 0.05)
+	await _secs(Moves.timing(&"slash1")["duration"] + Moves.CHARGE_TIME + 0.05)
 	_send("attack", false)
 	await _secs(0.02)
 
