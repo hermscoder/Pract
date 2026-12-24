@@ -34,8 +34,8 @@ duration below, so the exact clip length doesn't matter. The pose at
 | `run_back`, `run_left`, `run_right` | Backpedal / strafe | ✓ | | `run` |
 | `jump_up` | Rising in the air | | natural | `fall` |
 | `fall` | Falling | ✓ | | `jump_up` |
-| `tumble_forward/back/left/right` | Dash with the **sword** out | | 0.5 s | `tumble_forward` |
-| `roll_forward/back/left/right` | Dash with a **gun** out (a roll) | | 0.5 s | `roll_forward`, then `tumble_*` |
+| `dash_forward/back/left/right` | Dash with the **sword** out: a fast lunge/slide, **no roll** | | 0.5 s | `dash_forward` |
+| `roll_forward/back/left/right` | Dash with a **gun** out: a **roll** | | 0.5 s | `roll_forward`, then `dash_*` |
 | `wall_run_left`, `wall_run_right` | Wall run, wall on that side. Body tilted ~60°, feet on the wall | ✓ | up to 1 s | `wall_run` |
 | `wall_walk` | Running straight up a wall | ✓ | up to 0.95 s | |
 | `wall_flip_left`, `wall_flip_right` | Cartwheel off the end of a wall run (wall on that side) | | natural | `jump_up` |

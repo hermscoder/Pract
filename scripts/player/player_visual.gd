@@ -3,7 +3,7 @@ extends Node3D
 ## The player's look. Purely cosmetic; never affects collision or gameplay.
 ##
 ## Without a model: a placeholder capsule with procedural poses (wall-run lean,
-## flips, tumble rolls, sword swings).
+## flips, sword dash lean, gun roll, sword swings).
 ## With a model: drop it at res://assets/characters/player.glb (or .gltf/.tscn)
 ## and it replaces the capsule; animations play by the names in
 ## docs/ANIMATION_CONTRACT.md, retimed to match gameplay.
@@ -25,6 +25,8 @@ const HAND_BONES := ["hand_r", "hand.R", "RightHand", "mixamorig:RightHand", "Ha
 
 @export var wall_run_tilt_deg := 60.0
 @export var wall_walk_lean_deg := 20.0
+## How far the body leans into a sword dash.
+@export var sword_dash_lean_deg := 30.0
 @export var flip_duration := 0.6
 @export var bounce_flip_duration := 0.5
 ## How quickly the body eases into a new pose (higher = snappier).
@@ -174,6 +176,12 @@ func _process(delta: float) -> void:
 
 func _pose_for_state(upright: Basis) -> Basis:
 	match player.state:
+		Player.State.DASH:
+			if not player.dash_is_roll:
+				# Sword dash: no roll, a low forward-leaning lunge into the dash direction.
+				var d := player.dash_dir()
+				return _lean_about(d.cross(Vector3.UP).normalized(), upright, d,
+					deg_to_rad(sword_dash_lean_deg))
 		Player.State.WALL_RUN:
 			return _lean(player.wall_run_dir, player.wall_normal, deg_to_rad(wall_run_tilt_deg))
 		Player.State.WALL_WALK:
@@ -200,8 +208,8 @@ func _sign_toward(axis: Vector3, away: Vector3) -> float:
 
 
 func _on_state_changed(s: Player.State) -> void:
-	if s == Player.State.DASH:
-		# Tumble (sword) / roll (gun): one full roll in the dash direction.
+	if s == Player.State.DASH and player.dash_is_roll:
+		# Gun out: one full roll in the dash direction. (Sword dash leans instead.)
 		var d := player.dash_dir()
 		var axis := d.cross(Vector3.UP).normalized()
 		_start_flip(axis, basis.orthonormalized(), d, 0.0, player.dash_duration)

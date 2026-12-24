@@ -398,6 +398,7 @@ func _item12_guns() -> void:
 	_check(player.state == Player.State.DASH and player.dash_is_roll
 		and absf(player.horizontal_speed() - 9.0) < 0.01,
 		"gun out: dash is a 9 m/s roll (%.2f)" % player.horizontal_speed())
+	_check(player.visual._flip_t >= 0.0, "gun out: the body rolls")
 	# Shooting while rolling is allowed.
 	var ammo_roll := c.weapon().ammo
 	await _secs(1.0)
@@ -409,7 +410,11 @@ func _item12_guns() -> void:
 	await _tap("dash")
 	await _secs(0.03)
 	_check(not player.dash_is_roll and absf(player.horizontal_speed() - 10.0) < 0.01,
-		"sword out: dash is a 10 m/s tumble")
+		"sword out: dash is a 10 m/s dash")
+	await _secs(0.1)
+	var up := player.visual.global_basis.y
+	_check(player.visual._flip_t < 0.0 and up.y > 0.7 and up.y < 0.97,
+		"sword out: no roll, body leans into the dash (up.y %.2f)" % up.y)
 	await _secs(0.6)
 
 

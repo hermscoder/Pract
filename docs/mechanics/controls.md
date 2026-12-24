@@ -5,7 +5,7 @@
 | WASD | Move (camera-relative; you always face where you aim) | same |
 | Mouse | Aim | same |
 | Space | Jump · on a wall: jump off · near a wall: wall run / wall walk / wall jump | same |
-| Double-tap a direction, or Shift + direction | **Tumble** (10 m/s) | **Roll** (9 m/s) |
+| Double-tap a direction, or Shift + direction | **Dash** (10 m/s lunge, no roll) | **Roll** (9 m/s) |
 | LMB | Slash (4-hit combo) · in the air: jump slash · hold after the 1st slash: **charge** | Shoot (hold for auto) |
 | LMB + RMB together, or RMB within 0.1 s of a slash | **Guard** (hold) | — |
 | E (hold) | Guard | — |

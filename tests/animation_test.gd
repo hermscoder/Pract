@@ -3,7 +3,7 @@ extends "res://tests/harness.gd"
 ## replaces the capsule, and plays the clips the animation contract asks for.
 ## Run: godot --headless --path . -s tests/animation_test.gd
 
-const CLIPS := ["idle", "run", "run_left", "jump_up", "fall", "tumble_left", "tumble_forward",
+const CLIPS := ["idle", "run", "run_left", "jump_up", "fall", "dash_left", "dash_forward",
 	"roll_forward", "slash1", "slash2", "guard", "wall_run_left", "wall_run_right",
 	"wall_flip_left", "shoot"]
 
@@ -40,9 +40,9 @@ func _run() -> void:
 	await _tap("dash")
 	await _secs(0.05)
 	Input.action_release("move_left")
-	_check(v.current_animation() == &"tumble_left", "tumble left: tumble_left (%s)" % v.current_animation())
+	_check(v.current_animation() == &"dash_left", "sword dash left: dash_left (%s)" % v.current_animation())
 	_check(absf(v._anim.get_playing_speed() - 1.0 / player.dash_duration) < 0.01,
-		"one-shot clips are retimed to gameplay (1 s clip, 0.5 s tumble → speed %.2f)" % v._anim.get_playing_speed())
+		"one-shot clips are retimed to gameplay (1 s clip, 0.5 s dash → speed %.2f)" % v._anim.get_playing_speed())
 	await _secs(0.6)
 
 	await _tap("attack")
