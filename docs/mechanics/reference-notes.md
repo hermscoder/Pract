@@ -155,3 +155,7 @@ and you're guarding part of the time.
   0.3 s jump buffer fires it (a wall walk if facing a wall). The character is
   held in place during the slash. A slash in the air ends a wall walk with no
   backflip, so the climb stops short ("goes up a bit"). Pract does the same.
+- Shotgun magazine: 6 (the 5-shot clip had one shot before it started).
+- Switching weapons cancels a reload; an empty gun can't fire (user believes
+  the reference does the same, 2026-12-24). Two shotguns keep the
+  switch-shot combo going.
