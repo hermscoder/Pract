@@ -50,7 +50,7 @@ are used first if they exist (any movement clip + `_gun`).
 | Clip | When | Loop | Gameplay length | Hit at | Falls back to |
 |---|---|---|---|---|---|
 | `slash1` … `slash4` | Ground combo hits | | 0.45 / 0.30 / 0.40 / 0.40 s | 0.10 / 0.15 / 0.20 / 0.25 s | `slash1` |
-| `slash_return` | Recovery after a combo | | 0.25 s | | `idle` |
+| `slash_return` | Recovery after a combo | | 0.15 s | | `idle` |
 | `jump_slash` | Slash in the air (see notes below) | | 0.60 s | 0 s (on the click) | `slash1` |
 | `guard` | Holding guard | ✓ | | | |
 | `guard_end` | Lowering guard | | 0.08 s | | `idle` |
@@ -79,6 +79,15 @@ diagonal swing** at +0.47 to +0.57 s; idle at +0.6 s. It always plays the full
 short crouch, slash 2 a low horizontal sweep, slash 3 a rising cut, slash 4 a
 low sweep, then the recovery raises the sword overhead and lowers it to the
 side. A single slash holds its follow-through briefly, then recovers.
+
+**Guard tap** (Shift tapped, 4 measured): 0.37–0.40 s of motion. The sword
+goes vertical, sweeps down into a horizontal block in front of the chest,
+then rises and lowers back to the side. Gameplay-wise the guard ends on
+release (`guard_end` 0.08 s); the rest of the clip is visual and a dash or
+slash may cut it.
+
+**Slash recovery**: a single slash, click to idle, is 0.54–0.60 s (5
+measured), so `slash_return` is 0.15 s.
 
 **Jumps** (21 measured): 0.70 to 0.76 s in the air, the same with or without a
 slash. That matches Pract's 0.72 s.

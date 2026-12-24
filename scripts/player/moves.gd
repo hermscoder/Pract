@@ -44,7 +44,7 @@ const ACTIONS := {
 	&"slash3": {duration = 0.40, hit = 0.20, commit = "start", freeze = true},
 	&"slash4": {duration = 0.40, hit = 0.25, commit = "start", freeze = true},
 	# Recovery after a combo stops (ref "shot return"). Movement allowed.
-	&"slash_return": {duration = 0.25},
+	&"slash_return": {duration = 0.15},  # measured: single slash + recovery 0.54–0.60 s
 	# Airborne slash (ref "jump shot"): no freeze, hit on the click frame (ref).
 	# Measured from reference footage (3 jumps, 30 fps): a fixed 0.6 s from the
 	# click whether you land or not; landing doesn't cut it short. Sweep at

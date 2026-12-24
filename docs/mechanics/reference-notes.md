@@ -105,3 +105,5 @@ and you're guarding part of the time.
 - Ground combo, swing to swing: 0.46–0.50 / 0.27–0.34 / 0.33–0.46 s; slash 4 +
   recovery 0.57–0.63 s; full 4-hit combo 1.80–1.83 s.
 - Sword dash: 0.34–0.36 s, with a blue glow on forward dashes.
+- Single slash, click to idle: 0.54–0.60 s (slash 1 0.45 + recovery 0.15).
+- Guard tap: 0.37–0.40 s of visible motion.
