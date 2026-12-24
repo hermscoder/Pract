@@ -77,9 +77,12 @@ enum WallFlip { SIDE, BACK, POP, BOUNCE }
 @export var wall_walk_max_angle_deg := 15.0
 @export var wall_walk_reach := 1.2
 @export var wall_walk_min_speed_ratio := 0.8
-@export var wall_walk_speed := 3.0
+## Measured from footage (3 walls): the run-up lasts 0.60–0.67 s, and the
+## flip-to-landing time (1.33–1.40 s, at the verified gravity) puts its top
+## 3.5–4.9 m up. So ≈ 3.6 m in 0.65 s.
+@export var wall_walk_speed := 5.5
 ## Auto flip-off after this long.
-@export var wall_walk_duration := 0.95
+@export var wall_walk_duration := 0.65
 @export var wall_flip_up := 14.0
 ## Backflip: speed away from the wall.
 @export var wall_flip_back := 3.0

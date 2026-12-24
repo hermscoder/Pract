@@ -35,7 +35,7 @@ Full catalogue and work order: [mechanics/](mechanics/README.md). Values live in
 | Tumble (dash) | Double-tap dir | 10 m/s for 0.35 s (≈ 3.5 m, measured from footage), no steering or jumping during it. Unlimited air tumbles; each stops a fall but keeps a rise |
 | Tumble-jump | Space during a tumble | Buffered; fires as the tumble ends, keeping ~9.5 m/s. Horizontal speed capped at 10 m/s everywhere |
 | Wall run | Run at a wall ~45° + Space | 7 m/s along the wall, body tilted, ends in an automatic flip-off (+7 away, +13 up) |
-| Wall walk | Run straight at a wall + Space | Run up 3 m/s for ≤ 0.95 s, then backflip, or pop onto the ledge holding W |
+| Wall walk | Run straight at a wall + Space | Run up 5.5 m/s for ≤ 0.65 s (measured), then backflip, or pop onto the ledge holding W |
 | Wall jump | Space ≤ 0.2 s after touching a wall mid-air | Keep speed along the wall ×1.1, +3 off it, 14 up. No dash until landing after any wall jump |
 
 ## Combat (M2): draft

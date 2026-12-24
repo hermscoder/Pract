@@ -45,8 +45,8 @@ slashes exist). Values are in `player.gd` → groups "Wall run", "Wall walk",
 ## Item 4: Wall walk (straight up a wall) · `done`
 - Start: **on the ground**, running at a wall (≥ 80 % run speed), facing it
   within **15°**, wall within 1.2 m, press **Space**.
-- You run up at 3 m/s with no gravity. The body leans back, feet on the wall.
-- Ends after 0.95 s, when your feet pass the top of the wall, at a ceiling,
+- You run up at 5.5 m/s with no gravity. The body leans back, feet on the wall.
+- Ends after 0.65 s (measured: 0.60–0.67 s, top ≈ 3.5–4.9 m), when your feet pass the top of the wall, at a ceiling,
   or on Space after 0.4 s:
   - **Not holding W → backflip**: 14 m/s up, 3 m/s away from the wall.
   - **Holding W at the top → pop onto the ledge**: 14 m/s up, 2 m/s toward it.

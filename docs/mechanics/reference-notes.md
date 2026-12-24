@@ -71,7 +71,7 @@ and you're guarding part of the time.
 - Trigger: **on the ground**, running toward a wall at ≥ 80 % run speed, facing
   it within **10°**, wall within 1.2 m (checked at 1.0 m and 1.8 m height), press jump.
 - Velocity zeroed, gravity off; you move by animation (up the wall).
-- Ends with an automatic flip at 0.95 s, or earlier when the wall ends above you
+- Ends with an automatic flip at 0.95 s in the code (footage: 0.60–0.67 s, so Pract uses 0.65 s), or earlier when the wall ends above you
   or you reach the top.
 - Flip: holding forward → +14 m/s up and 0.5 m/s back (pops you up and over a
   ledge). Not holding forward → +14 m/s up and 3 m/s away (backflip).

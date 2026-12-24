@@ -37,7 +37,7 @@ duration below, so the exact clip length doesn't matter. The pose at
 | `dash_forward/back/left/right` | Dash with the **sword** out: a fast lunge/slide, **no roll** | | 0.35 s | `dash_forward` |
 | `roll_forward/back/left/right` | Dash with a **gun** out: a **roll** | | 0.35 s | `roll_forward`, then `dash_*` |
 | `wall_run_left`, `wall_run_right` | Wall run, wall on that side. Body tilted ~60°, feet on the wall | ✓ | up to 1 s | `wall_run` |
-| `wall_walk` | Running straight up a wall | ✓ | up to 0.95 s | |
+| `wall_walk` | Running straight up a wall | ✓ | up to 0.65 s (measured) | |
 | `wall_flip_left`, `wall_flip_right` | Cartwheel off the end of a wall run (wall on that side) | | natural | `jump_up` |
 | `wall_flip_back` | Backflip off a wall walk | | natural | `jump_up` |
 | `wall_pop` | Popping up onto a ledge from a wall walk | | natural | `jump_up` |
@@ -88,6 +88,11 @@ slash may cut it.
 
 **Slash recovery**: a single slash, click to idle, is 0.54–0.60 s (5
 measured), so `slash_return` is 0.15 s.
+
+**Wall walk → backflip** (3 measured): the run-up lasts 0.60–0.67 s (one arm
+raised, feet on the wall). The flip (curl, upside down, upright) takes
+0.30–0.40 s. Then an upright fall with the arms out until landing, which comes
+1.33–1.40 s after the flip starts.
 
 **Jumps** (21 measured): 0.70 to 0.76 s in the air, the same with or without a
 slash. That matches Pract's 0.72 s.
