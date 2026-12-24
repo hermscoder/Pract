@@ -77,7 +77,10 @@ forearms so the hands stand thumb-up.
 on top (`SWORD_IDLE_CLIPS`, constants next to it): knees bent with a gentle
 bob, a small forward lean, feet planted wide (leg IK), the free hand floating
 at the waist with a slow drift, and the sword hand low and out, palm toward the
-floor, blade angled down and outward.
+floor, blade angled down and forward. The hand is turned the anatomical way: the
+forearm does most of the palm-down twist (`FOREARM_TWIST_SHARE`) and the wrist
+bend is capped (`WRIST_MAX_DEG`), so the wrist never folds; `BLADE_DIR` is aimed
+as closely as that allows.
 
 Each hand has a non-deforming **grip bone** (`mixamorig:RightHandGrip`,
 `…LeftHandGrip`) at the handle centre: +Y along the handle toward the index

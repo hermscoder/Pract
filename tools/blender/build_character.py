@@ -22,7 +22,7 @@ system asset pack. Animations made with Moveset Free are ours (no credit require
 
 import addon_utils
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 import importlib
 import math
 import os
@@ -339,8 +339,10 @@ LEAN_DEG = 5.0                             # torso leans forward
 STANCE_HALF = 0.06                         # m each foot moves out from rest
 FREE_HAND = (0.13, 0.06, 0.09)             # wrist from the hip joint: out, up, forward
 FREE_DRIFT = (0.015, 0.02, 0.02)           # m drift of the free hand over a loop
-SWORD_HAND = (0.17, -0.07, 0.05)           # wrist from the hip joint: out, up, forward
-BLADE_DIR = (0.6, -0.8, 0.45)              # blade direction: out, up, forward (normalized)
+SWORD_HAND = (0.25, -0.02, 0.13)           # wrist from the hip joint: out, up, forward
+BLADE_DIR = (0.55, -0.55, 0.6)              # aimed blade direction: out, up, forward (normalized)
+WRIST_MAX_DEG = 30.0                       # wrist bend cap; the forearm turns the palm instead
+FOREARM_TWIST_SHARE = 0.7                  # palm turn done by the forearm (rest by the hand)
 
 
 def _body_axes(rig):
@@ -408,6 +410,32 @@ def _frame3(y, x):
     return Matrix((x, y, z)).transposed()
 
 
+def _natural_wrist(fore, hand, wanted):
+    """Turn `hand` toward the armature-space orientation `wanted`, anatomically:
+    the twist about the forearm goes mostly into the forearm (pronation), and the
+    wrist's remaining bend is capped at WRIST_MAX_DEG."""
+    from mathutils import Quaternion
+    rest_rel = fore.bone.matrix_local.to_3x3().inverted() @ hand.bone.matrix_local.to_3x3()
+    q = (rest_rel.inverted() @ fore.matrix.to_3x3().inverted() @ wanted).to_quaternion()
+    # q = twist @ swing: the twist happens first, up the arm (it goes to the
+    # forearm), then the wrist bends. Twist = inverse of the Y-projection of q^-1.
+    qi = q.inverted()
+    twist = Quaternion((qi.w, 0.0, qi.y, 0.0)).normalized().inverted()
+    swing = twist.inverted() @ q
+    if swing.angle > math.radians(WRIST_MAX_DEG):
+        swing = Quaternion(swing.axis, math.radians(WRIST_MAX_DEG))
+    t_axis, t_angle = twist.to_axis_angle()
+    if t_angle > math.pi:
+        t_angle -= 2 * math.pi
+    long_axis = (fore.matrix.to_3x3() @ rest_rel @ t_axis).normalized()
+    _rotate(fore, Matrix.Rotation(t_angle * FOREARM_TWIST_SHARE, 3, long_axis))
+    keep = Quaternion(t_axis, t_angle * (1 - FOREARM_TWIST_SHARE))
+    hm = (fore.matrix.to_3x3() @ rest_rel @ (keep @ swing).to_matrix()).to_4x4()
+    hm.translation = hand.matrix.translation
+    hand.matrix = hm
+    bpy.context.view_layer.update()
+
+
 def sword_idle(rig, act):
     """Layer the sword-ready stance onto every frame of `act`."""
     from mathutils import Matrix
@@ -467,11 +495,8 @@ def sword_idle(rig, act):
         o = side_out[SWORD_SIDE]
         arm, fore, hand = (pbs["mixamorig:%s%s" % (SWORD_SIDE, n)] for n in ("Arm", "ForeArm", "Hand"))
         _two_bone(arm, fore, hm @ sword_local, hr @ (o * 0.6 - fwd))
-        want = _frame3(hr @ blade, hr @ -up)                        # blade aimed, palm toward the floor
-        hmx = (want @ grip_local.inverted()).to_4x4()
-        hmx.translation = hand.matrix.translation
-        hand.matrix = hmx
-        bpy.context.view_layer.update()
+        want = _frame3(hr @ blade, hr @ -up)                        # blade aimed, palm as near the floor as that allows
+        _natural_wrist(fore, hand, want @ grip_local.inverted())
         keyed += [arm, fore, hand]
         for pb in keyed:
             _key_rot(pb, f)
