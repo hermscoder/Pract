@@ -150,6 +150,87 @@ def fist_hands(rig, actions):
     rig.animation_data.action = None
 
 
+# Clips whose fists should be turned thumb-up (palms facing the body), like a
+# real run. The twist is found per arm by measuring which way the palm faces.
+THUMB_UP_CLIPS = ("run",)
+TWIST_SHARE = (("ForeArm", 0.5), ("Hand", 0.5))   # split so the wrist does not wring
+
+
+def _palm_inward(rig, side, sg):
+    """How much the posed palm faces the body's midline (1 = straight at it)."""
+    pb = rig.pose.bones
+    p = "mixamorig:" + side + "Hand"
+    hand, idx, mid, pnk = (pb[p + s].head for s in ("", "Index1", "Middle1", "Pinky1"))
+    hd = (mid - hand).normalized()
+    fw = idx - pnk
+    fw = (fw - hd * fw.dot(hd)).normalized()
+    palm = (-sg * fw.cross(hd)).normalized()
+    inward = Vector((-1.0 if hand.x > 0 else 1.0, 0.0, 0.0))
+    return palm.dot(inward)
+
+
+def _set_rot(pb, q, prev=None):
+    if pb.rotation_mode == "QUATERNION":
+        pb.rotation_quaternion = q
+        return "rotation_quaternion"
+    pb.rotation_euler = q.to_euler(pb.rotation_mode, prev) if prev else q.to_euler(pb.rotation_mode)
+    return "rotation_euler"
+
+
+def thumb_up_fists(rig, act):
+    """Twist forearm + hand in every frame of `act` so the fists stand thumb-up."""
+    from mathutils import Quaternion
+    scene = bpy.context.scene
+    rig.animation_data.action = act
+    frames = list(range(int(act.frame_range[0]), int(act.frame_range[1]) + 1))
+    sides = (("Left", 1.0), ("Right", -1.0))
+    names = {s: ["mixamorig:%s%s" % (s, b) for b, _ in TWIST_SHARE] for s, _ in sides}
+    base = {}
+    for f in frames:
+        scene.frame_set(f)
+        for s, _ in sides:
+            for n in names[s]:
+                base[(n, f)] = rig.pose.bones[n].matrix_basis.to_quaternion()
+
+    def pose_at(s, f, deg):
+        for n, (_, share) in zip(names[s], TWIST_SHARE):
+            twist = Quaternion((0.0, 1.0, 0.0), math.radians(deg * share))
+            _set_rot(rig.pose.bones[n], base[(n, f)] @ twist)
+
+    best = {}
+    sample = frames[::max(1, len(frames) // 8)]
+    for s, sg in sides:
+        scores = []
+        for deg in range(-150, 151, 5):
+            total = 0.0
+            for f in sample:
+                scene.frame_set(f)
+                pose_at(s, f, deg)
+                bpy.context.view_layer.update()
+                total += _palm_inward(rig, s, sg)
+            scores.append((total / len(sample), deg))
+        best[s] = max(scores)
+        print("THUMB_UP", act.name, s, "twist %d deg, palm-inward %.2f" % (best[s][1], best[s][0]))
+
+    for s, _ in sides:
+        for n in names[s]:
+            for fc in [fc for fc in _fcurves(act) if fc.data_path in
+                       ('pose.bones["%s"].rotation_quaternion' % n, 'pose.bones["%s"].rotation_euler' % n)]:
+                _remove_fcurve(act, fc)
+    prev = {}
+    for f in frames:
+        for s, _ in sides:
+            deg = best[s][1]
+            for n, (_, share) in zip(names[s], TWIST_SHARE):
+                pb = rig.pose.bones[n]
+                q = base[(n, f)] @ Quaternion((0.0, 1.0, 0.0), math.radians(deg * share))
+                path = _set_rot(pb, q, prev.get(n))
+                if path == "rotation_euler":
+                    prev[n] = pb.rotation_euler.copy()
+                pb.keyframe_insert(path, frame=f, group=n)
+    rig.animation_data.action = None
+
+
 def _fcurves(act):
     if hasattr(act, "fcurves"):
         return list(act.fcurves)
@@ -197,6 +278,9 @@ def bake_animations(rig, anims):
             bpy.data.actions.remove(act)
     rig.animation_data.action = None
     fist_hands(rig, keep)
+    for act in keep:
+        if act.name in THUMB_UP_CLIPS:
+            thumb_up_fists(rig, act)
     print("ANIMATIONS", sorted(a.name for a in keep))
 
 
