@@ -15,6 +15,11 @@ extends Node3D
 const DEFAULT_MODEL := "res://assets/models/sword.glb"
 const PLAYER_RADIUS := 0.4   # matches Player's CapsuleShape3D
 const PLAYER_HEIGHT := 1.8
+# Test weapon for rigged characters: attached to the grip bone the character
+# build adds (handle along the bone's +Y). The hand sits this far up the handle.
+const TEST_SWORD := "res://assets/models/sword.glb"
+const SWORD_GRIP_BONE := "mixamorig:RightHandGrip"
+const SWORD_HAND_ON_HANDLE := 0.15
 
 var model_path := DEFAULT_MODEL
 var _model: Node3D
@@ -38,6 +43,8 @@ var _items: PackedStringArray = []
 var _item_i := -1
 var _equipped: Array[Node] = []
 var _hidden: Array[Node3D] = []
+var _weapon_on := false
+var _weapon: Node3D
 
 
 func _ready() -> void:
@@ -72,6 +79,9 @@ func _ready() -> void:
 			"item":
 				for k in kv[1].to_int():
 					_equip_next()
+			"weapon":
+				_weapon_on = kv[1] != "0"
+				_attach_weapon()
 
 
 func _resolve(arg: String) -> String:
@@ -163,6 +173,7 @@ func _load_model() -> void:
 	_mtime = FileAccess.get_modified_time(abs_path)
 	_setup_animation()
 	_find_items()
+	_attach_weapon()
 
 	# Rigged characters (MPFB/glTF convention) face +Z; turn them to face the camera
 	# like the -Z-facing Sculta props.
@@ -191,6 +202,43 @@ func _setup_animation() -> void:
 	var skels := _model.find_children("*", "Skeleton3D", true, false)
 	if not skels.is_empty():
 		_skeleton = skels[0]
+
+
+func _grip_bone() -> String:
+	# Godot may rename "mixamorig:X" on import, so match on the bone name's ending.
+	if _skeleton == null:
+		return ""
+	var tail := SWORD_GRIP_BONE.get_slice(":", 1)
+	for i in _skeleton.get_bone_count():
+		var n := _skeleton.get_bone_name(i)
+		if n == SWORD_GRIP_BONE or n.ends_with(tail):
+			return n
+	return ""
+
+
+func _has_grip() -> bool:
+	return _grip_bone() != ""
+
+
+func _attach_weapon() -> void:
+	if is_instance_valid(_weapon):
+		_weapon.queue_free()
+	_weapon = null
+	if not _weapon_on or not _has_grip():
+		_refresh_status()
+		return
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	if doc.append_from_file(ProjectSettings.globalize_path(TEST_SWORD), state) != OK:
+		return
+	var sword := doc.generate_scene(state) as Node3D
+	var att := BoneAttachment3D.new()
+	att.bone_name = _grip_bone()
+	_skeleton.add_child(att)
+	sword.position = Vector3(0, -SWORD_HAND_ON_HANDLE, 0)
+	att.add_child(sword)
+	_weapon = att
+	_refresh_status()
 
 
 func _find_items() -> void:
@@ -255,6 +303,8 @@ func _refresh_status() -> void:
 		for path in _items:
 			names.append(path.get_file().get_basename())
 		lines += "\nI: swap items (%s)   now: %s" % [" / ".join(names), names[_item_i + 1]]
+	if _has_grip():
+		lines += "\nW: test sword in hand (on / off)   now: %s" % ("on" if _weapon_on else "off")
 	_set_status(lines)
 
 
@@ -323,5 +373,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					_refresh_status()
 			KEY_I:
 				_equip_next()
+			KEY_W:
+				_weapon_on = not _weapon_on
+				_attach_weapon()
 			KEY_ESCAPE:
 				get_tree().quit()

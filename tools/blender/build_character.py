@@ -325,14 +325,22 @@ def thumb_up_fists(rig, act):
     rig.animation_data.action = None
 
 
-# Idle stance: one hand on the hip (elbow out), the other arm hanging loose a
-# little away from the body, ready to hold a weapon. Layered on the baked idle,
-# so its breathing and sway stay. The hip hand is placed by two-bone IK each
-# frame, relative to the hips, so it rides along with the body.
-HAND_ON_HIP_CLIPS = {"idle": "Left"}       # clip -> side whose hand goes on the hip
-HIP_HAND = (0.10, 0.10, -0.02)             # m from the hip joint: out, up, forward(+)/back(-)
-HANG_OUT_DEG = 12.0                        # the free arm swings this far from the body
-STANCE_DEG = 4.5                           # each leg swings out: wider, planted stance
+# Sword idle (`idle`): a loose, ready stance layered on Moveset's breathing idle.
+# Knees slightly bent with a gentle bob, a small forward lean, feet planted wide
+# (two-bone IK per leg), the free hand floating at the waist with a slow drift,
+# and the sword hand low and out, palm toward the floor, the blade angled down
+# and outward. All
+# targets are relative to the hips/body axes, so nothing is hand-keyed.
+SWORD_IDLE_CLIPS = ("idle",)
+SWORD_SIDE = "Right"                       # the hand that holds the sword
+CROUCH = 0.035                             # m the hips sink (knees bend)
+BOB = 0.008                                # m up/down, twice per loop
+LEAN_DEG = 5.0                             # torso leans forward
+STANCE_HALF = 0.06                         # m each foot moves out from rest
+FREE_HAND = (0.13, 0.06, 0.09)             # wrist from the hip joint: out, up, forward
+FREE_DRIFT = (0.015, 0.02, 0.02)           # m drift of the free hand over a loop
+SWORD_HAND = (0.17, -0.07, 0.05)           # wrist from the hip joint: out, up, forward
+BLADE_DIR = (0.6, -0.8, 0.45)              # blade direction: out, up, forward (normalized)
 
 
 def _body_axes(rig):
@@ -356,73 +364,144 @@ def _aim(pb, target):
     bpy.context.view_layer.update()
 
 
+def _rotate(pb, rot3):
+    """Rotate a pose bone in armature space about its own head."""
+    cur = pb.matrix.copy()
+    new = (rot3 @ cur.to_3x3()).to_4x4()
+    new.translation = cur.translation
+    pb.matrix = new
+    bpy.context.view_layer.update()
+
+
+def _two_bone(upper, lower, target, pole):
+    """Place lower.tail at target (clamped to reach), bending toward `pole` (a direction)."""
+    S = upper.head.copy()
+    a, c = upper.length, lower.length
+    d = max(min((target - S).length, a + c - 1e-4), abs(a - c) + 1e-4)
+    u = (target - S).normalized()
+    n = (pole - u * pole.dot(u)).normalized()
+    x = (a * a - c * c + d * d) / (2 * d)
+    E = S + u * x + n * math.sqrt(max(a * a - x * x, 0.0))
+    _aim(upper, E)
+    _aim(lower, S + u * d)
+
+
 def _key_rot(pb, frame):
     path = "rotation_quaternion" if pb.rotation_mode == "QUATERNION" else "rotation_euler"
     pb.keyframe_insert(path, frame=frame, group=pb.name)
 
 
-def hand_on_hip(rig, act, side):
-    """Pose `side` hand on the hip and swing the other arm out, in every frame of `act`."""
+def _grip_axes_local(rig, side):
+    """Grip axis (handle, toward the index) and palm normal, in Hand bone space."""
+    sg = 1.0 if side == "Left" else -1.0
+    hand, hd, axis, palm, centre = _grip_frame(rig.data.bones, "mixamorig:%sHand" % side, sg)
+    inv = hand.matrix_local.to_3x3().inverted()
+    return (inv @ axis).normalized(), (inv @ palm).normalized()
+
+
+def _frame3(y, x):
+    """Orthonormal 3x3 with columns (x', y, z) from a primary y and a hint x."""
+    from mathutils import Matrix
+    y = y.normalized()
+    x = (x - y * x.dot(y)).normalized()
+    z = x.cross(y)
+    return Matrix((x, y, z)).transposed()
+
+
+def sword_idle(rig, act):
+    """Layer the sword-ready stance onto every frame of `act`."""
     from mathutils import Matrix
     scene, b, pbs = bpy.context.scene, rig.data.bones, rig.pose.bones
     up, fwd, left = _body_axes(rig)
-    sgn = 1.0 if side == "Left" else -1.0
-    out = left * sgn
-    hip = b["mixamorig:%sUpLeg" % side].head_local
-    target_rest = hip + out * HIP_HAND[0] + up * HIP_HAND[1] + fwd * HIP_HAND[2]
     hips_rest = b["mixamorig:Hips"].matrix_local
-    target_local = hips_rest.inverted() @ target_rest
-    arm, fore = pbs["mixamorig:%sArm" % side], pbs["mixamorig:%sForeArm" % side]
-    other = "Right" if side == "Left" else "Left"
-    free = pbs["mixamorig:%sArm" % other]
+    to_hips = hips_rest.inverted()
+    side_out = {"Left": left, "Right": -left}
+    free = "Left" if SWORD_SIDE == "Right" else "Right"
+    hipj = {s: b["mixamorig:%sUpLeg" % s].head_local for s in ("Left", "Right")}
+    ankle = {s: b["mixamorig:%sFoot" % s].head_local + side_out[s] * STANCE_HALF for s in ("Left", "Right")}
+
+    def at_hip(s, off):
+        o = side_out[s]
+        return to_hips @ (hipj[s] + o * off[0] + up * off[1] + fwd * off[2])
+
+    free_local = at_hip(free, FREE_HAND)
+    sword_local = at_hip(SWORD_SIDE, SWORD_HAND)
+    blade = (side_out[SWORD_SIDE] * BLADE_DIR[0] + up * BLADE_DIR[1] + fwd * BLADE_DIR[2]).normalized()
+    g_axis, g_palm = _grip_axes_local(rig, SWORD_SIDE)
+    grip_local = _frame3(g_axis, g_palm)
     rig.animation_data.action = act
-    for f in range(int(act.frame_range[0]), int(act.frame_range[1]) + 1):
+    f0, f1 = int(act.frame_range[0]), int(act.frame_range[1])
+    hips = pbs["mixamorig:Hips"]
+    spine = pbs["mixamorig:Spine"]
+    for f in range(f0, f1 + 1):
+        t = (f - f0) / max(1, f1 - f0)
         scene.frame_set(f)
-        hips_m = pbs["mixamorig:Hips"].matrix
-        fwd_now = (hips_m.to_3x3() @ (hips_rest.to_3x3().inverted() @ fwd)).normalized()
-        legs = []
-        for leg, sg_leg in (("Left", 1.0), ("Right", -1.0)):   # swing legs out, feet stay flat
-            thigh, foot = pbs["mixamorig:%sUpLeg" % leg], pbs["mixamorig:%sFoot" % leg]
-            foot_rot = foot.matrix.to_3x3().copy()
-            rot = Matrix.Rotation(math.radians(STANCE_DEG) * sg_leg * (1.0 if left.dot(Vector((1, 0, 0))) >= 0 else -1.0),
-                                  3, fwd_now)
-            m = thigh.matrix.copy()
-            new = (rot @ m.to_3x3()).to_4x4()
-            new.translation = m.translation
-            thigh.matrix = new
-            bpy.context.view_layer.update()
-            fm = foot_rot.to_4x4()
+        feet_rot = {s: pbs["mixamorig:%sFoot" % s].matrix.to_3x3().copy() for s in ("Left", "Right")}
+        # Sink and bob.
+        m = hips.matrix.copy()
+        m.translation = m.translation - up * (CROUCH + BOB * 0.5 * (1 - math.cos(4 * math.pi * t)))
+        hips.matrix = m
+        bpy.context.view_layer.update()
+        _rotate(spine, Matrix.Rotation(math.radians(LEAN_DEG), 3, up.cross(fwd).normalized()))
+        keyed = [hips, spine]
+        # Legs: ankles stay planted, knees bend forward and a little out.
+        for s in ("Left", "Right"):
+            thigh, shin, foot = (pbs["mixamorig:%s%s" % (s, n)] for n in ("UpLeg", "Leg", "Foot"))
+            _two_bone(thigh, shin, ankle[s], fwd + side_out[s] * 0.2)
+            fm = feet_rot[s].to_4x4()
             fm.translation = foot.matrix.translation
             foot.matrix = fm
             bpy.context.view_layer.update()
-            legs += [thigh, foot]
-        H = hips_m @ target_local                                   # wrist target
-        S = arm.head.copy()
-        a, c = arm.length, fore.length
-        d = min((H - S).length, a + c - 1e-4)
-        u = (H - S).normalized()
-        pole = (hips_m.to_3x3() @ (hips_rest.to_3x3().inverted() @ (out - fwd * 0.4))).normalized()
-        n = (pole - u * pole.dot(u)).normalized()                   # elbow bends out and back
-        x = (a * a - c * c + d * d) / (2 * d)
-        E = S + u * x + n * math.sqrt(max(a * a - x * x, 0.0))
-        _aim(arm, E)
-        _aim(fore, S + u * d)
-        # Free arm: swing out from the body about the forward axis.
-        m = free.matrix.copy()
-        side_out = (hips_m.to_3x3() @ (hips_rest.to_3x3().inverted() @ -out)).normalized()
-        for sign in (1.0, -1.0):                                    # pick the way that swings out
-            rot = Matrix.Rotation(math.radians(HANG_OUT_DEG) * sign, 3, fwd_now)
-            tip = free.head + rot @ (free.tail - free.head)
-            if (tip - free.tail).dot(side_out) > 0:
-                break
-        new = (rot @ m.to_3x3()).to_4x4()
-        new.translation = m.translation
-        free.matrix = new
+            keyed += [thigh, shin, foot]
+        hm = hips.matrix
+        hr = hm.to_3x3() @ hips_rest.to_3x3().inverted()           # body turn since rest
+        # Free hand: floats at the waist, drifting on a slow loop.
+        o = side_out[free]
+        drift = (o * FREE_DRIFT[0] * math.sin(2 * math.pi * t) +
+                 up * FREE_DRIFT[1] * math.sin(2 * math.pi * t + 1.3) +
+                 fwd * FREE_DRIFT[2] * math.cos(2 * math.pi * t))
+        arm, fore = (pbs["mixamorig:%s%s" % (free, n)] for n in ("Arm", "ForeArm"))
+        _two_bone(arm, fore, hm @ free_local + hr @ drift, hr @ (o - fwd * 0.6))
+        keyed += [arm, fore]
+        # Sword hand: low and out; the hand turns so the blade points down and out.
+        o = side_out[SWORD_SIDE]
+        arm, fore, hand = (pbs["mixamorig:%s%s" % (SWORD_SIDE, n)] for n in ("Arm", "ForeArm", "Hand"))
+        _two_bone(arm, fore, hm @ sword_local, hr @ (o * 0.6 - fwd))
+        want = _frame3(hr @ blade, hr @ -up)                        # blade aimed, palm toward the floor
+        hmx = (want @ grip_local.inverted()).to_4x4()
+        hmx.translation = hand.matrix.translation
+        hand.matrix = hmx
         bpy.context.view_layer.update()
-        for pb in [arm, fore, free] + legs:
+        keyed += [arm, fore, hand]
+        for pb in keyed:
             _key_rot(pb, f)
+        hips.keyframe_insert("location", frame=f, group=hips.name)
     rig.animation_data.action = None
-    print("HAND_ON_HIP", act.name, side)
+    print("SWORD_IDLE", act.name, "frames", f0, f1)
+
+
+def add_grip_bones(rig):
+    """Non-deforming bone per hand at the handle centre: Y along the handle (toward
+    the index finger = blade side), X along the fingers (edge side). Weapons attach
+    here with their handle on +Y."""
+    frames = {side: _grip_frame(rig.data.bones, "mixamorig:%sHand" % side, sg)
+              for side, sg in (("Left", 1.0), ("Right", -1.0))}
+    bpy.context.view_layer.objects.active = rig
+    select_only([rig])
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = rig.data.edit_bones
+    for side, frame in frames.items():
+        if not frame:
+            continue
+        hand, hd, axis, palm, centre = frame
+        edge = (hd - axis * hd.dot(axis)).normalized()
+        bone = eb.new("mixamorig:%sHandGrip" % side)
+        bone.head = centre
+        bone.tail = centre + axis * 0.08
+        bone.align_roll(edge.cross(axis))                          # bone Z = X x Y with X = edge
+        bone.parent = eb["mixamorig:%sHand" % side]
+        bone.use_deform = False
+    bpy.ops.object.mode_set(mode="OBJECT")
 
 
 def _fcurves(act):
@@ -473,8 +552,8 @@ def bake_animations(rig, anims):
     rig.animation_data.action = None
     fist_hands(rig, keep)
     for act in keep:
-        if act.name in HAND_ON_HIP_CLIPS:
-            hand_on_hip(rig, act, HAND_ON_HIP_CLIPS[act.name])
+        if act.name in SWORD_IDLE_CLIPS:
+            sword_idle(rig, act)
         if act.name in THUMB_UP_CLIPS:
             thumb_up_fists(rig, act)
     print("ANIMATIONS", sorted(a.name for a in keep))
@@ -632,6 +711,8 @@ def main():
 
     if anims:
         bake_animations(rig, anims)
+    if anims:
+        add_grip_bones(rig)
     if os.environ.get("GRIP_PROBE"):    # debug: a handle-sized rod in each grip
         add_grip_probes(rig)
     character = [rig] + [o for o in rig.children if o.type == "MESH"]

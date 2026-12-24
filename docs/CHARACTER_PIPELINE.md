@@ -72,10 +72,19 @@ Finger angles are found by search, so changing `GRIP_RADIUS` and rebuilding is
 the whole adjustment. Clips listed in `THUMB_UP_CLIPS` (the run) also turn the
 forearms so the hands stand thumb-up.
 
-The idle is Moveset's `idle@brisk` breathing with a stance layered on top
-(`HAND_ON_HIP_CLIPS`): one hand on the hip, placed by two-bone IK every frame;
-the other arm hanging loose (`HANG_OUT_DEG`) ready for a weapon; legs swung out
-(`STANCE_DEG`) with the feet kept flat.
+`idle` is the **sword idle** (per the animation contract; a gun idle will be
+`idle_gun`). It is Moveset's `idle@brisk` breathing with a ready stance layered
+on top (`SWORD_IDLE_CLIPS`, constants next to it): knees bent with a gentle
+bob, a small forward lean, feet planted wide (leg IK), the free hand floating
+at the waist with a slow drift, and the sword hand low and out, palm toward the
+floor, blade angled down and outward.
+
+Each hand has a non-deforming **grip bone** (`mixamorig:RightHandGrip`,
+`…LeftHandGrip`) at the handle centre: +Y along the handle toward the index
+finger (blade side), +X along the fingers (edge side). Weapons attach there
+with their handle on +Y. Godot may rename `:` in bone names, so match the
+name's ending. In the viewer, **W** toggles the test sword
+(`assets/models/sword.glb`) on that bone.
 
 To see the handle, build with `GRIP_PROBE=1` set and an output path outside the
 repo: each hand gets a white test rod. Never commit a probe build.
