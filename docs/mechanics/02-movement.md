@@ -50,7 +50,7 @@ slashes exist). Values are in `player.gd` → groups "Wall run", "Wall walk",
   or on Space after 0.4 s:
   - **Not holding W → backflip**: 14 m/s up, 3 m/s away from the wall.
   - **Holding W at the top → pop onto the ledge**: 14 m/s up, 2 m/s toward it.
-  - Holding W before the top: 14 m/s up, tiny drift away (reference).
+  - Holding W before the top: **still a backflip** (footage), 14 m/s up but only 0.5 m/s away (reference), so you stay close for the climb.
 - Acceptance:
   - [x] Running straight at a wall + Space starts a wall walk (automated)
   - [x] Letting go → backflip up and away (automated)

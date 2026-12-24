@@ -561,10 +561,14 @@ func _wall_jump_off(reached_top := false) -> void:
 		velocity = wall_run_dir * wall_run_speed + Vector3.UP * maxf(velocity.y, 0.0)
 		velocity += wall_normal * wall_run_off_side + Vector3.UP * wall_run_off_up
 	else:
-		if Input.is_action_pressed("move_forward"):
-			kind = WallFlip.POP
-			var drift := -wall_normal * wall_pop_forward if reached_top else wall_normal * wall_pop_back
-			velocity = drift + Vector3.UP * wall_flip_up
+		if Input.is_action_pressed("move_forward") and reached_top:
+			kind = WallFlip.POP  # feet past the top: onto the ledge
+			velocity = -wall_normal * wall_pop_forward + Vector3.UP * wall_flip_up
+		elif Input.is_action_pressed("move_forward"):
+			# Still a backflip (reference footage), just with almost no push away,
+			# so you stay close enough to slash-cancel it and climb.
+			kind = WallFlip.BACK
+			velocity = wall_normal * wall_pop_back + Vector3.UP * wall_flip_up
 		else:
 			kind = WallFlip.BACK
 			velocity = wall_normal * wall_flip_back + Vector3.UP * wall_flip_up
