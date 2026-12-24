@@ -60,8 +60,19 @@ blender -b --factory-startup -P tools/blender/build_character.py -- \
 ```
 
 Characters: `runner_f` (lean, ponytail) and `fighter_f` (a clone of runner_f
-with a fuller figure, rounder face, long loose brown hair, thicker brows).
+with a fuller figure, rounder face, dark-brown ponytail, dark thick brows,
+warmer skin and freckles).
 Build fighter_f the same way with `human.fighter_f.json` -> `fighter_f.glb`.
+Both are 1.73 m: a fuller body grows taller on the same `height` value, so
+fighter_f uses 0.59 (runner_f 0.65). Keep new characters at 1.73 m.
+
+**Look block.** A preset may carry a `look` block (MPFB ignores it; the build
+applies it to copies of the textures, so presets without it are unaffected):
+`recolor` (remap a layer's texture, e.g. Hair or Eyebrows, from a dark to a
+light colour, keeping the strand detail), `skin_tint`, `freckles` (count,
+seed, colour, size, opacity; dots on the front of the face, neck and upper
+chest), `alpha_clip` (hard-edged alpha for thin layers, made matte, with no
+normal map: blending let the engine wash a brow out) and `alpha_boost`.
 
 Space: next animation. I: cycle the items in `assets/characters/items/`
 (each replaces the worn mesh of the same slot).

@@ -24,6 +24,7 @@ import addon_utils
 import bpy
 from mathutils import Matrix, Vector
 import importlib
+import json
 import math
 import os
 import sys
@@ -743,6 +744,182 @@ def hide_covered(meshes, object_type, only=None):
     deps.update()
 
 
+# Look: optional "look" block in the preset (MPFB ignores it). Edits copies of
+# the textures, so presets without it build exactly as before.
+#   "recolor": {"Hair": [[dark rgb], [light rgb]], "Eyebrows": [...]}
+#       brightness of the original texture is remapped dark -> light (keeps strands)
+#   "skin_tint": [r, g, b]       multiplies the body's skin texture
+#   "freckles": {"count": n, "seed": s, "color": [r, g, b], "radius_px": [a, b],
+#                "opacity": o}   dots on the front of the face, neck and upper chest
+#   "alpha_clip": ["Eyebrows", ...]  hard-edged alpha instead of blending, so the
+#       engine's transparency sorting can't wash a brow out
+#   "alpha_boost": k             scales the alpha of recolored clipped layers (fuller brows)
+FRECKLE_BONES = (("mixamorig:Head", 0.55), ("mixamorig:Neck", 0.2), ("mixamorig:Spine2", 0.25))
+
+
+def _diffuse_nodes(obj):
+    """(material, image node) pairs that feed the base colour."""
+    out = []
+    for slot in obj.material_slots:
+        mat = slot.material
+        if not mat or not mat.use_nodes:
+            continue
+        imgs = [n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE" and n.image]
+        pick = [n for n in imgs if "diffuse" in (n.image.name + n.name + n.label).lower()] or imgs[:1]
+        out += [(mat, n) for n in pick]
+    return out
+
+
+def _pixels(img):
+    import numpy as np
+    a = np.empty(img.size[0] * img.size[1] * 4, dtype=np.float32)
+    img.pixels.foreach_get(a)
+    return a.reshape(img.size[1], img.size[0], 4)
+
+
+def _store(node, arr, name):
+    img = node.image.copy()
+    img.name = name
+    img.pixels.foreach_set(arr.ravel())
+    img.pack()
+    node.image = img
+
+
+def _freckle_uvs(body, rig, spec):
+    """Random UV points over the front of the face, neck and upper chest."""
+    import random
+    rnd = random.Random(spec.get("seed", 1))
+    up, fwd, _ = _body_axes(rig)
+    groups = {g.index: g.name for g in body.vertex_groups}
+    me = body.data
+    uv = me.uv_layers.active.data
+    head_z = rig.data.bones["mixamorig:Head"].head_local.z
+    picks = {name: [] for name, _ in FRECKLE_BONES}
+    for poly in me.polygons:
+        if poly.normal.dot(fwd) < 0.35:
+            continue
+        w = {}
+        for vi in poly.vertices:
+            for g in me.vertices[vi].groups:
+                n = groups.get(g.group)
+                w[n] = w.get(n, 0.0) + g.weight
+        if not w:
+            continue
+        top = max(w, key=w.get)
+        if top not in picks:
+            continue
+        if top == "mixamorig:Head" and poly.center.z > head_z + 0.12:   # forehead/hairline: keep it sparse
+            continue
+        picks[top].append(poly)
+    pts = []
+    for name, share in FRECKLE_BONES:
+        polys = picks[name]
+        if not polys:
+            continue
+        areas = [p.area for p in polys]
+        for _ in range(int(spec.get("count", 150) * share)):
+            p = rnd.choices(polys, weights=areas)[0]
+            li = list(p.loop_indices)
+            a, b = rnd.random(), rnd.random()
+            if a + b > 1:
+                a, b = 1 - a, 1 - b
+            u0, u1, u2 = uv[li[0]].uv, uv[li[1]].uv, uv[li[2]].uv
+            pts.append((u0 + (u1 - u0) * a + (u2 - u0) * b, rnd.random()))
+    return pts
+
+
+def _alpha_clip(obj):
+    """Route each material's alpha through a Round node: glTF exports it as MASK."""
+    for slot in obj.material_slots:
+        mat = slot.material
+        if not mat or not mat.use_nodes:
+            continue
+        nt = mat.node_tree
+        for bsdf in [n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"]:
+            sock = bsdf.inputs["Alpha"]
+            if not sock.links:
+                continue
+            src = sock.links[0].from_socket
+            if src.node.type == "MATH" and src.node.operation == "ROUND":
+                continue
+            rnd = nt.nodes.new("ShaderNodeMath")
+            rnd.operation = "ROUND"
+            nt.links.new(src, rnd.inputs[0])
+            nt.links.new(rnd.outputs[0], sock)
+            bsdf.inputs["Roughness"].default_value = 1.0          # matte: no sheen on flipped halves
+            if "Specular IOR Level" in bsdf.inputs:
+                bsdf.inputs["Specular IOR Level"].default_value = 0.0
+            if bsdf.inputs["Roughness"].links:
+                nt.links.remove(bsdf.inputs["Roughness"].links[0])
+            if bsdf.inputs["Normal"].links:                         # mirrored brow halves flip the
+                nt.links.remove(bsdf.inputs["Normal"].links[0])     # normal map: one brow went grey
+
+
+def _face_out(obj, rig):
+    """Flip faces of a thin layer (brows, lashes) that point into the head, and give
+    it head-outward shading normals (a stray normal made one brow catch a grey sheen)."""
+    import bmesh
+    head = rig.data.bones["mixamorig:Head"]
+    centre = obj.matrix_world.inverted() @ rig.matrix_world @ ((head.head_local + head.tail_local) * 0.5)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bad = [f for f in bm.faces if f.normal.dot(f.calc_center_median() - centre) < 0]
+    bmesh.ops.reverse_faces(bm, faces=bad)
+    bm.to_mesh(obj.data)
+    bm.free()
+    # Shade like the skin beneath: normals straight out from the head's centre.
+    me = obj.data
+    me.normals_split_custom_set_from_vertices([(v.co - centre).normalized() for v in me.vertices])
+    me.update()
+    return len(bad)
+
+
+def apply_look(character, object_type, rig, look):
+    import numpy as np
+    recolor = look.get("recolor", {})
+    for obj in character:
+        if obj.type != "MESH":
+            continue
+        kind = object_type(obj)
+        if kind in look.get("alpha_clip", ()):
+            _alpha_clip(obj)
+            flipped = _face_out(obj, rig)
+            print("LOOK alpha clip", obj.name, "flipped", flipped, "inward faces")
+        if kind in recolor:
+            dark, light = (np.array(c, dtype=np.float32) for c in recolor[kind])
+            for mat, node in _diffuse_nodes(obj):
+                px = _pixels(node.image)
+                lum = px[..., 0] * 0.3 + px[..., 1] * 0.59 + px[..., 2] * 0.11
+                lum = lum / max(float(lum.max()), 1e-4)
+                px[..., :3] = dark + (light - dark) * lum[..., None]
+                if kind in look.get("alpha_clip", ()):          # clipping thins faint strands: fill them in
+                    px[..., 3] = np.clip(px[..., 3] * look.get("alpha_boost", 1.0), 0, 1)
+                _store(node, px, "%s_%s_look" % (obj.name, kind))
+            print("LOOK recolor", obj.name, kind)
+        if kind in ("Basemesh", "Proxymeshes") and ("skin_tint" in look or "freckles" in look):
+            for mat, node in _diffuse_nodes(obj)[:1]:
+                px = _pixels(node.image)
+                if "skin_tint" in look:
+                    px[..., :3] *= np.array(look["skin_tint"], dtype=np.float32)
+                spec = look.get("freckles")
+                if spec:
+                    H, W = px.shape[:2]
+                    col = np.array(spec.get("color", (0.35, 0.22, 0.15)), dtype=np.float32)
+                    r0, r1 = spec.get("radius_px", (2.0, 4.5))
+                    op = spec.get("opacity", 0.6)
+                    pts = _freckle_uvs(obj, rig, spec)
+                    for uvp, k in pts:
+                        cx, cy = uvp.x * W, uvp.y * H
+                        r = r0 + (r1 - r0) * k * k                  # mostly small, a few bigger
+                        x0, x1 = int(max(cx - 2 * r, 0)), int(min(cx + 2 * r + 1, W))
+                        y0, y1 = int(max(cy - 2 * r, 0)), int(min(cy + 2 * r + 1, H))
+                        yy, xx = np.mgrid[y0:y1, x0:x1]
+                        a = op * (0.6 + 0.4 * k) * np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * (r * 0.6) ** 2))
+                        px[y0:y1, x0:x1, :3] = px[y0:y1, x0:x1, :3] * (1 - a[..., None]) + col * a[..., None]
+                    print("LOOK freckles", obj.name, len(pts), "on", W, "x", H)
+                _store(node, np.clip(px, 0, 1), obj.name + "_skin_look")
+
+
 def export_glb(path, objs, animations=False):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     select_only(objs)
@@ -792,6 +969,9 @@ def main():
     character = [rig] + [o for o in rig.children if o.type == "MESH"]
     hide_covered(character[1:], OS.get_object_type)
     make_opaque(character, OS.get_object_type)
+    look = json.load(open(preset)).get("look")
+    if look:
+        apply_look(character, OS.get_object_type, rig, look)
     export_glb(out, character, animations=bool(anims))
 
     # Equipment items: fit each to the same body, export with the skeleton only.
