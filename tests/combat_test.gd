@@ -17,6 +17,7 @@ func _run() -> void:
 	await _item10_butterfly()
 	await _item11_charge_massive_uppercut()
 	await _item12_guns()
+	await _two_shotguns()
 	finish()
 
 
@@ -580,3 +581,39 @@ func _wait_combat_idle(max_secs: float) -> bool:
 		if player.combat.action == &"":
 			return true
 	return false
+
+
+## Loadout menu option: sword + two shotguns. Hold LMB, alternate 2/3: each
+## shotgun has its own ammo and shot timer, so shots come every ~0.6 s
+## (footage: 0.53-0.67 s) instead of the 1 s single-gun delay.
+func _two_shotguns() -> void:
+	var c := player.combat
+	var w: Array[Weapon] = [Weapon.sword(), Weapon.shotgun(), Weapon.shotgun()]
+	c.set_loadout(w)
+	await _wait_combat_idle(0.5)
+	_check(c.weapon().kind == Weapon.Kind.SWORD and c.loadout[1] != c.loadout[2],
+		"two shotguns: sword in hand, two separate shotguns")
+	var shots: Array[float] = []
+	var count := func(_a: Vector3, _b: Vector3, _h: bool) -> void:
+		if shots.is_empty() or player.now() - shots[-1] > 0.05:
+			shots.append(player.now())
+	c.shot_fired.connect(count)
+	_send("attack", true)
+	for k in 5:
+		await _tap("weapon_2" if k % 2 == 0 else "weapon_3")
+		var t := 0.0
+		var n := shots.size()
+		while shots.size() == n and t < 1.5:
+			await physics_frame
+			t += 1.0 / Engine.physics_ticks_per_second
+	_send("attack", false)
+	c.shot_fired.disconnect(count)
+	var gaps: Array[float] = []
+	for i in range(1, shots.size()):
+		gaps.append(snappedf(shots[i] - shots[i - 1], 0.01))
+	_check(shots.size() == 5 and gaps.max() < 0.75,
+		"two shotguns: held LMB + alternating switches fire every ~0.6 s (gaps %s)" % [gaps])
+	_check(c.loadout[1].ammo == 3 and c.loadout[2].ammo == 4,
+		"two shotguns: separate ammo (%d, %d)" % [c.loadout[1].ammo, c.loadout[2].ammo])
+	var std: Array[Weapon] = [Weapon.sword(), Weapon.shotgun(), Weapon.revolver()]
+	c.set_loadout(std)

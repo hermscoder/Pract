@@ -58,6 +58,19 @@ func weapon() -> Weapon:
 	return loadout[slot]
 
 
+## Replace the weapons carried (slot 0 in hand). Each weapon keeps its own
+## ammo and shot timer, so two of the same gun can be switch-shot.
+func set_loadout(weapons: Array[Weapon]) -> void:
+	_end()
+	loadout = weapons
+	slot = 0
+	_last_slot = 0
+	_switch_request = -1
+	_next_shot_at.resize(loadout.size())
+	_next_shot_at.fill(-INF)
+	weapon_changed.emit(weapon())
+
+
 func is_charged() -> bool:
 	return player.now() < charged_until
 

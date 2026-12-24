@@ -33,6 +33,9 @@ func _ready() -> void:
 	var inputs := InputDisplay.new()
 	inputs.player = player
 	add_child(inputs)
+	var menu := LoadoutMenu.new()
+	menu.player = player
+	add_child(menu)
 
 
 func _physics_process(_delta: float) -> void:
