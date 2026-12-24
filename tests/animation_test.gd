@@ -80,6 +80,27 @@ func _run() -> void:
 	await _secs(0.03)
 	_check(v.current_animation() == &"wall_flip_left", "jump-off: wall_flip_left (%s)" % v.current_animation())
 	Input.action_release("move_forward")
+	# Missing clips: the body leans/flips like the capsule. _covers says whether
+	# a clip really is the asked-for move or just a stand-in.
+	_check(v._covers([&"roll_left", &"roll_forward", &"dash_left"], &"roll_forward")
+		and not v._covers([&"wall_flip_back", &"jump_up"], &"jump_up")
+		and not v._covers([&"dash_left", &"dash_forward"], &""),
+		"clip coverage: roll_forward stands in for roll_left; jump_up isn't a wall flip")
+
+	# The real character: weapons on its grip bone (Godot renames mixamorig: bones).
+	var fighter := "res://assets/characters/fighter_f.glb"
+	if ResourceLoader.exists(fighter):
+		var p2 := Player.new()
+		root.add_child(p2)
+		p2.teleport(Vector3(6, 0.05, 0))
+		await _secs(0.2)
+		p2.visual.use_model(load(fighter))
+		await _secs(0.2)
+		var vis: PlayerVisual = p2.visual
+		_check(vis._weapon_models.has(&"sword") and vis._weapon_models.has(&"shotgun")
+			and vis._weapon_models[&"sword"].visible and not vis._sword.visible,
+			"fighter: katana model on the grip bone, placeholder hidden")
+		p2.queue_free()
 	finish()
 
 

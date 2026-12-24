@@ -9,7 +9,11 @@ const CHOICES := [
 	["Sword · Revolver · Revolver", [&"sword", &"revolver", &"revolver"]],
 ]
 
+const MODELS := [["Capsule", ""], ["Fighter", "res://assets/characters/fighter_f.glb"]]
+
 var player: Player
+var _model_i := 0
+var _model_button: Button
 
 
 func _ready() -> void:
@@ -32,6 +36,12 @@ func _ready() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 28)
 	box.add_child(title)
+	_model_button = Button.new()
+	_model_button.add_theme_font_size_override("font_size", 20)
+	_model_button.custom_minimum_size = Vector2(0, 44)
+	_model_button.pressed.connect(_next_model)
+	box.add_child(_model_button)
+	_update_model_button()
 	for i in CHOICES.size():
 		var b := Button.new()
 		b.text = "%d   %s" % [i + 1, CHOICES[i][0]]
@@ -41,7 +51,21 @@ func _ready() -> void:
 		box.add_child(b)
 
 
+func _next_model() -> void:
+	_model_i = (_model_i + 1) % MODELS.size()
+	_update_model_button()
+
+
+func _update_model_button() -> void:
+	_model_button.text = "M   Model: %s   (click to change)" % MODELS[_model_i][0]
+
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo \
+			and (event as InputEventKey).keycode == KEY_M:
+		get_viewport().set_input_as_handled()
+		_next_model()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var i: int = (event as InputEventKey).keycode - KEY_1
 		if i >= 0 and i < CHOICES.size():
@@ -59,6 +83,9 @@ func _pick(i: int) -> void:
 			w.display_name += " %d" % count[id]
 		weapons.append(w)
 	player.combat.set_loadout(weapons)
+	var path: String = MODELS[_model_i][1]
+	if path != "" and ResourceLoader.exists(path):
+		player.visual.use_model(load(path))
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	queue_free()

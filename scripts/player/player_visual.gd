@@ -12,6 +12,14 @@ const MODEL_PATHS := ["res://assets/characters/player.tscn",
 	"res://assets/characters/player.glb", "res://assets/characters/player.gltf"]
 ## Bones the weapon placeholders attach to, if the model has no weapons of its own.
 const HAND_BONES := ["hand_r", "hand.R", "RightHand", "mixamorig:RightHand", "Hand_R"]
+## Weapon models on the character's grip bone: weapon id → [scene, offset down
+## the bone]. Offsets from the model viewer. Weapons without one keep the
+## placeholder box.
+const GRIP_BONE := "mixamorig:RightHandGrip"
+const WEAPON_MODELS := {
+	&"sword": ["res://assets/models/katana.glb", 0.16],
+	&"shotgun": ["res://assets/models/shotgun.glb", 0.055],
+}
 
 ## Character model. Empty = look in MODEL_PATHS, else use the capsule.
 @export var model_scene: PackedScene
@@ -37,6 +45,11 @@ var player: Player
 var _hand: Node3D       # weapon pivot, at the right hand
 var _sword: MeshInstance3D
 var _gun: MeshInstance3D
+## Weapon id → weapon model node on the grip bone (with a character model).
+var _weapon_models := {}
+## False while the model lacks the clip for what the player is doing: the
+## whole body then leans and flips like the capsule, so states stay readable.
+var _body_from_clip := true
 var _blade_mat := StandardMaterial3D.new()
 
 var _model: Node3D
@@ -72,6 +85,14 @@ func _ready() -> void:
 		_load_model()
 
 
+## Swap the capsule for a character model after start (loadout menu).
+func use_model(scene: PackedScene) -> void:
+	if _model or scene == null:
+		return
+	model_scene = scene
+	_load_model()
+
+
 ## Name of the clip playing now ("" without a model). Handy for tests and debugging.
 func current_animation() -> StringName:
 	return _current_anim
@@ -89,14 +110,44 @@ func _load_model() -> void:
 	_anim = _find_anim_player(_model)
 	var skeleton := _find_skeleton(_model)
 	if skeleton:
-		for bone: String in HAND_BONES:
-			if skeleton.find_bone(bone) >= 0:
+		for want: String in HAND_BONES:
+			var bone := _bone_named(skeleton, want)
+			if bone != "":
 				var attach := BoneAttachment3D.new()
 				attach.bone_name = bone
 				skeleton.add_child(attach)
 				_hand.reparent(attach, false)
 				_hand.transform = Transform3D.IDENTITY
 				break
+		var grip_bone := _bone_named(skeleton, GRIP_BONE)
+		if grip_bone != "":
+			var grip := BoneAttachment3D.new()
+			grip.bone_name = grip_bone
+			skeleton.add_child(grip)
+			for id: StringName in WEAPON_MODELS:
+				var spec: Array = WEAPON_MODELS[id]
+				if not ResourceLoader.exists(spec[0]):
+					continue
+				var w := (load(spec[0]) as PackedScene).instantiate() as Node3D
+				w.position = Vector3(0.0, -float(spec[1]), 0.0)
+				w.visible = false
+				grip.add_child(w)
+				_weapon_models[id] = w
+
+
+## The skeleton's name for `want`. Godot may rename "mixamorig:X" on import,
+## so an exact match is tried first, then any bone ending in X.
+func _bone_named(skeleton: Skeleton3D, want: String) -> String:
+	if skeleton.find_bone(want) >= 0:
+		return want
+	var tail := want.get_slice(":", 1) if want.contains(":") else ""
+	if tail == "":
+		return ""
+	for i in skeleton.get_bone_count():
+		var n := skeleton.get_bone_name(i)
+		if n.ends_with(":" + tail) or n.ends_with("_" + tail) or n == tail:
+			return n
+	return ""
 
 
 func _find_anim_player(n: Node) -> AnimationPlayer:
@@ -128,6 +179,7 @@ func _update_animation() -> void:
 		if _anim.has_animation(n):
 			clip = n
 			break
+	_body_from_clip = _covers(want["names"], clip)
 	if clip == &"":
 		clip = &"idle" if _anim.has_animation(&"idle") else &""
 	if clip == &"":
@@ -147,18 +199,38 @@ func _update_animation() -> void:
 		_anim.seek(0.0, true)
 
 
+## True if `clip` is a real animation of what was asked for: the first name
+## or a variant of it (same family, e.g. roll_forward for roll_left), not a
+## generic stand-in like jump_up for a wall flip or idle for a dash.
+func _covers(names: Array, clip: StringName) -> bool:
+	if clip == &"" or names.is_empty():
+		return false
+	var family := String(names[0]).get_slice("_", 0)
+	for n: StringName in names:
+		if not String(n).begins_with(family):
+			return false
+		if n == clip:
+			return true
+	return false
+
+
 func _process(delta: float) -> void:
 	var xf := player.get_global_transform_interpolated()
 	global_position = xf.origin + Vector3.UP * 0.9
 	if _anim:
 		_update_animation()
 	if _model:
-		_sword.visible = player.combat.weapon().kind == Weapon.Kind.SWORD
-		_gun.visible = not _sword.visible
+		var w := player.combat.weapon()
+		var has_model := _weapon_models.has(w.id)
+		for id: StringName in _weapon_models:
+			_weapon_models[id].visible = id == w.id
+		_sword.visible = not has_model and w.kind == Weapon.Kind.SWORD
+		_gun.visible = not has_model and w.kind == Weapon.Kind.GUN
 	else:
 		_pose_weapon(delta)
-	if not procedural_poses:
+	if not procedural_poses and _body_from_clip:
 		basis = Basis(Vector3.UP, player.rotation.y)
+		_flip_t = -1.0  # the clip moves the body (e.g. a roll clip): no body spin
 		return
 
 	if _flip_t >= 0.0:

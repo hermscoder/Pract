@@ -15,7 +15,7 @@
 | R | — | Reload |
 | F5 | Respawn | same |
 | F3 | Toggle debug HUD | same |
-| (start) | Loadout menu: click or press 1-3 (sword + shotgun + revolver, sword + two shotguns, sword + two revolvers) | same |
+| (start) | Loadout menu: click or press 1-3 (sword + shotgun + revolver, sword + two shotguns, sword + two revolvers). M switches the model: Capsule or Fighter | same |
 | F4 | Toggle the on-screen key display (keys held + last presses and moves, timed) | same |
 | Esc | Free the mouse (click to recapture) | same |
 
