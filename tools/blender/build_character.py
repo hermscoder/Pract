@@ -426,11 +426,14 @@ def _natural_wrist(fore, hand, wanted, max_deg=None):
     wrist's remaining bend is capped at WRIST_MAX_DEG."""
     from mathutils import Quaternion
     rest_rel = fore.bone.matrix_local.to_3x3().inverted() @ hand.bone.matrix_local.to_3x3()
-    q = (rest_rel.inverted() @ fore.matrix.to_3x3().inverted() @ wanted).to_quaternion()
+    q = (rest_rel.inverted() @ fore.matrix.to_3x3().normalized().inverted() @ wanted.normalized()).to_quaternion()
     # q = twist @ swing: the twist happens first, up the arm (it goes to the
     # forearm), then the wrist bends. Twist = inverse of the Y-projection of q^-1.
     qi = q.inverted()
-    twist = Quaternion((qi.w, 0.0, qi.y, 0.0)).normalized().inverted()
+    if qi.w * qi.w + qi.y * qi.y < 1e-10:              # exactly a half turn: twist is 180 deg
+        twist = Quaternion((0.0, 0.0, 1.0, 0.0))
+    else:
+        twist = Quaternion((qi.w, 0.0, qi.y, 0.0)).normalized().inverted()
     swing = twist.inverted() @ q
     cap = math.radians(WRIST_MAX_DEG if max_deg is None else max_deg)
     if swing.angle > cap:
@@ -441,7 +444,7 @@ def _natural_wrist(fore, hand, wanted, max_deg=None):
     long_axis = (fore.matrix.to_3x3() @ rest_rel @ t_axis).normalized()
     _rotate(fore, Matrix.Rotation(t_angle * FOREARM_TWIST_SHARE, 3, long_axis))
     keep = Quaternion(t_axis, t_angle * (1 - FOREARM_TWIST_SHARE))
-    hm = (fore.matrix.to_3x3() @ rest_rel @ (keep @ swing).to_matrix()).to_4x4()
+    hm = (fore.matrix.to_3x3().normalized() @ rest_rel @ (keep @ swing).to_matrix()).to_4x4()
     hm.translation = hand.matrix.translation
     hand.matrix = hm
     bpy.context.view_layer.update()
@@ -573,13 +576,16 @@ def sword_walk(rig, act):
 #   feet  {"Left"/"Right": (out, up, forward) m from the rest ankle}; air = feet not planted
 #   pitch / roll  deg the whole body turns about the chest: somersault (+ = head
 #         forward) / sideways (+ = toward the sword side); drop m it is lowered
+#   handle  gun clips: where the grip's handle (top, index side) points; sets the palm
+#   arm_idle  1 = the sword arm, hand and fingers keep the idle's own pose (relative
+#         to the shoulder), so the grip looks exactly as in the idle
 #   idle  1 = the sword idle's own pose (blended per bone), so a clip can start or
 #         end exactly on it; the combo hits chain end pose -> start pose (S1_END...)
 # Times are in seconds (keyed at the scene's frame rate); the game retimes each clip to its gameplay
 # length, so the key on the hit time (ANIMATION_CONTRACT.md) is the contact pose.
 READY = {"hand": (0.30, -0.37, 0.12), "blade": (0.55, -0.55, 0.6), "palm": (0, -1, 0),
          "elbow": (0.6, -0.3, -0.8), "free": (0.22, -0.30, 0.10), "twist": 0.0, "lean": 5.0,
-         "crouch": 0.035, "head": 0.4, "idle": 0.0, "pitch": 0.0, "roll": 0.0, "drop": 0.0,
+         "crouch": 0.035, "head": 0.4, "idle": 0.0, "pitch": 0.0, "roll": 0.0, "drop": 0.0, "arm_idle": 0.0, "handle": (0.0, 0.0, 0.0),
          "feet": {"Left": (0.06, 0.0, 0.0), "Right": (0.06, 0.0, 0.0)}}
 IDLE = {"idle": 1.0}                        # exactly the sword idle's first frame
 LUNGE = {"Left": (0.10, 0.0, 0.16), "Right": (0.10, 0.0, -0.14)}     # left foot forward
@@ -660,17 +666,17 @@ TORSO_RADIUS = 0.15                         # m: body capsule the sword arm stay
 # kicked up behind. With the sword the arm stays low and out, blade leaning
 # down and back; with the shotgun it is held straight up at the right shoulder.
 # Clips ending in _gun aim the gun's barrel (grip X) instead of the blade.
+GUN_HANDLE = (-0.25, 0.0, 1.0)              # gun up: handle forward, palm toward the head
 AIR = {"Left": (0.03, 0.06, 0.06), "Right": (0.05, 0.30, -0.24)}
 AIR2 = {"Left": (0.03, 0.02, 0.10), "Right": (0.05, 0.26, -0.20)}
-AIR_SWORD = {"hand": (0.31, -0.33, -0.06), "blade": (0.45, -0.8, -0.3), "elbow": (0.6, -0.3, -0.8),
-             "lean": 3, "feet": AIR, "air": 1}
+AIR_SWORD = {"arm_idle": 1, "lean": 3, "feet": AIR, "air": 1}   # sword arm held as in the idle
 GUN_UP = {"hand": (0.20, 0.12, 0.14), "blade": (0.05, 1.0, 0.12), "elbow": (0.3, -1.0, 0.1),
+          "handle": GUN_HANDLE,
           "free": (0.16, -0.14, 0.24), "lean": 3}
 AIR_GUN = dict(GUN_UP, feet=AIR, air=1)
 SWORD_CLIPS.update({
-    "jump_up": [(0.0, IDLE), (0.18, AIR_SWORD), (0.36, AIR_SWORD)],
-    "fall": [(0.0, AIR_SWORD), (0.3, dict(AIR_SWORD, feet=AIR2, hand=(0.32, -0.31, -0.05))),
-             (0.6, AIR_SWORD)],
+    "jump_up": [(0.0, dict(IDLE, arm_idle=1)), (0.18, AIR_SWORD), (0.36, AIR_SWORD)],
+    "fall": [(0.0, AIR_SWORD), (0.3, dict(AIR_SWORD, feet=AIR2)), (0.6, AIR_SWORD)],
     "jump_up_gun": [(0.0, GUN_UP), (0.18, AIR_GUN), (0.36, AIR_GUN)],
     "fall_gun": [(0.0, AIR_GUN), (0.3, dict(AIR_GUN, feet=AIR2, hand=(0.20, 0.13, 0.15))),
                  (0.6, AIR_GUN)],
@@ -682,6 +688,7 @@ SWORD_CLIPS.update({
 GUN_GROUND = dict(GUN_UP, crouch=0.06)
 TUCKED = {"Left": (0.05, 0.45, 0.25), "Right": (0.05, 0.45, 0.25)}
 ROLL_ARMS = {"hand": (0.20, 0.06, 0.24), "blade": (0.0, 1.0, 0.25), "elbow": (0.3, -1.0, 0.1),
+             "handle": GUN_HANDLE,
              "free": (0.16, -0.06, 0.30)}
 
 
@@ -789,6 +796,71 @@ def _blade_hand(fore, hand, g_axis, blade):
     return g.rotation_difference(blade.normalized()).to_matrix() @ h
 
 
+def _aim_hand(fore, hand, a_local, a_dir, b_local, b_hint):
+    """Hand orientation (armature space) putting the bone-local axis `a_local` on
+    `a_dir` and `b_local` as near `b_hint` as that allows (a full aim: barrel, then
+    the handle, which sets the palm)."""
+    def frame(a, b):
+        a = a.normalized()
+        b = (b - a * b.dot(a)).normalized()
+        return Matrix((a, b, a.cross(b))).transposed()
+    rest = hand.bone.matrix_local.to_3x3()
+    L = frame(rest @ a_local, rest @ b_local)          # in rest armature space
+    return frame(a_dir, b_hint) @ L.inverted() @ rest
+
+
+def _get_q(pb):
+    return pb.matrix_basis.to_quaternion()
+
+
+def _set_q(pb, q):
+    """Set a bone's local rotation in whatever rotation mode it uses (the fist's
+    finger keys are Euler: switching modes would drop them and open the hands)."""
+    if pb.rotation_mode == "QUATERNION":
+        pb.rotation_quaternion = q
+    elif pb.rotation_mode == "AXIS_ANGLE":
+        ax, ang = q.to_axis_angle()
+        pb.rotation_axis_angle = (ang, ax.x, ax.y, ax.z)
+    else:
+        pb.rotation_euler = q.to_euler(pb.rotation_mode)
+
+
+def _gun_arm(arm, fore, hand, target, barrel, handle, g_edge, g_axis, torso, steps=24):
+    """Place the gun arm: try elbows around the shoulder-wrist axis and keep the
+    one whose (capped) wrist lands the barrel and handle best, elbow out of the body."""
+    from mathutils import Quaternion
+    rest = hand.bone.matrix_local.to_3x3()
+    sh = arm.head.copy()
+    ax = (target - sh).normalized()
+    ref = Vector((0, 0, 1)) if abs(ax.z) < 0.9 else Vector((1, 0, 0))
+    u = ax.cross(ref).normalized()
+    v = ax.cross(u)
+    want = None
+    best = None
+    for i in range(steps + 1):
+        if i == steps:
+            pole = best[1]
+        else:
+            ang = 2 * math.pi * i / steps
+            pole = u * math.cos(ang) + v * math.sin(ang)
+        for pb in (arm, fore, hand):                  # from rest: no twist left over from the idle
+            _set_q(pb, Quaternion())
+            pb.scale = (1.0, 1.0, 1.0)
+        bpy.context.view_layer.update()
+        _two_bone(arm, fore, target, pole)
+        want = _aim_hand(fore, hand, g_edge, barrel, g_axis, handle)
+        _natural_wrist(fore, hand, want, SLASH_WRIST_MAX_DEG)
+        if i == steps:
+            return
+        hm = hand.matrix.to_3x3() @ rest.inverted() @ rest
+        err = ((hm @ g_edge).normalized().angle(barrel) * 2 +
+               (hm @ g_axis).normalized().angle(handle.normalized()))
+        clear = _seg_dist(fore.head, torso[0], torso[1]) - torso[2]
+        err += max(0.0, 0.05 - clear) * 40
+        if best is None or err < best[0]:
+            best = (err, pole)
+
+
 def sword_clips(rig, idle_act):
     """Make SWORD_CLIPS as new actions, on top of the first frame of `idle_act`
     (fists and fingers come from there). Every bone is keyed every frame."""
@@ -804,12 +876,12 @@ def sword_clips(rig, idle_act):
     rest_ankle = {sd: b["mixamorig:%sFoot" % sd].head_local for sd in ("Left", "Right")}
     rig.animation_data.action = idle_act
     scene.frame_set(int(idle_act.frame_range[0]))
-    base = {pb.name: (pb.rotation_quaternion.copy(), pb.location.copy()) for pb in pbs}
-    for pb in pbs:
-        pb.rotation_mode = "QUATERNION"
+    base = {pb.name: (_get_q(pb), pb.location.copy()) for pb in pbs}
     spines = [pbs["mixamorig:%s" % n] for n in ("Spine", "Spine1", "Spine2")]
     hips = pbs["mixamorig:Hips"]
     pivot = b["mixamorig:Spine1"].head_local.copy()           # whole-body spins turn about the chest
+    sword_arm = pbs["mixamorig:%sArm" % SWORD_SIDE]
+    arm_chain = [sword_arm] + [c for c in sword_arm.children_recursive if c.name.startswith("mixamorig:")]
     fps = scene.render.fps / scene.render.fps_base             # glTF times = frame / scene fps
     made, snap, last = [], {}, {}
     for name, keys in SWORD_CLIPS.items():
@@ -820,7 +892,9 @@ def sword_clips(rig, idle_act):
         for f in range(n + 1):
             P = _pose_at(keys, keys[-1][0] if f == n else f / fps)   # last frame = last key exactly
             for pb in pbs:
-                pb.rotation_quaternion, pb.location = base[pb.name][0].copy(), base[pb.name][1].copy()
+                _set_q(pb, base[pb.name][0].copy())
+                pb.location = base[pb.name][1].copy()
+                pb.scale = (1.0, 1.0, 1.0)
             bpy.context.view_layer.update()
             feet_rot = {sd: pbs["mixamorig:%sFoot" % sd].matrix.to_3x3().copy() for sd in ("Left", "Right")}
             ground = 1.0 - P["air"]
@@ -873,12 +947,16 @@ def sword_clips(rig, idle_act):
                 rel = target - torso[0]
                 radial = (rel - axis * rel.dot(axis)).normalized()
                 target = target + radial * (TORSO_RADIUS + 0.04 - dist)
-            _two_bone(arm, fore, target,
-                      _blade_pole(arm, fore, target, dirn(P["blade"], o), dirn(P["elbow"], o), torso,
-                                  gun=_is_gun_clip(name)))
             aim_axis = g_edge if _is_gun_clip(name) else g_axis   # gun barrel or sword blade
-            _natural_wrist(fore, hand, _blade_hand(fore, hand, aim_axis, dirn(P["blade"], o)),
-                           SLASH_WRIST_MAX_DEG)
+            if _is_gun_clip(name) and Vector(P["handle"]).length > 0.1:
+                _gun_arm(arm, fore, hand, target, dirn(P["blade"], o), dirn(P["handle"], o),
+                         g_edge, g_axis, torso)
+            else:
+                _two_bone(arm, fore, target,
+                          _blade_pole(arm, fore, target, dirn(P["blade"], o), dirn(P["elbow"], o), torso,
+                                      gun=_is_gun_clip(name)))
+                _natural_wrist(fore, hand, _blade_hand(fore, hand, aim_axis, dirn(P["blade"], o)),
+                               SLASH_WRIST_MAX_DEG)
             if os.environ.get("SWORD_DIAG") and any(abs(f / fps - kt) < 0.5 / fps for kt, _ in keys):
                 got = (hand.matrix.to_3x3() @ hand.bone.matrix_local.to_3x3().inverted() @
                        hand.bone.matrix_local.to_3x3() @ aim_axis).normalized()
@@ -889,8 +967,12 @@ def sword_clips(rig, idle_act):
             if P["idle"] > 1e-4:                            # blend toward the idle's own pose
                 for pb in pbs:
                     q0, l0 = base[pb.name]
-                    pb.rotation_quaternion = pb.rotation_quaternion.slerp(q0, P["idle"])
+                    _set_q(pb, _get_q(pb).slerp(q0, P["idle"]))
                     pb.location = pb.location.lerp(l0, P["idle"])
+                bpy.context.view_layer.update()
+            if P["arm_idle"] > 1e-4:                        # sword arm as in the idle
+                for pb in arm_chain:
+                    _set_q(pb, _get_q(pb).slerp(base[pb.name][0], P["arm_idle"]))
                 bpy.context.view_layer.update()
             if os.environ.get("SWORD_DIAG") and any(abs(f / fps - kt) < 0.5 / fps for kt, _ in keys):
                 w, e = fore.tail, fore.head
@@ -898,9 +980,9 @@ def sword_clips(rig, idle_act):
                     name, f / fps, _seg_dist(w, *torso[:2]) - TORSO_RADIUS,
                     _seg_dist(e, *torso[:2]) - TORSO_RADIUS, _seg_dist((w + e) * 0.5, *torso[:2]) - TORSO_RADIUS))
             for pb in pbs:
-                pb.keyframe_insert("rotation_quaternion", frame=f, group=pb.name)
+                _key_rot(pb, f)
             hips.keyframe_insert("location", frame=f, group=hips.name)
-            snap[(name, f)] = [pb.rotation_quaternion.copy() for pb in pbs]
+            snap[(name, f)] = [_get_q(pb) for pb in pbs]
         made.append(act)
         last[name] = n
         print("SWORD_CLIP", name, "frames", n + 1)
@@ -917,6 +999,53 @@ def sword_clips(rig, idle_act):
         print("SWORD_JOIN %s max bone gap %.2f deg" % (label, gap(qa, qb)))
     rig.animation_data.action = None
     return made
+
+
+# Gun idle / run (footage): the gun is held straight up at the right shoulder,
+# muzzle up, elbow bent down, the same standing and running; legs, bob and the
+# free arm come from the sword idle / walk. GUN_HOLD is the wrist from the chest.
+GUN_HOLD = (0.20, 0.12, 0.14)
+GUN_OVERLAY = {"idle_gun": "idle", "run_gun": "run"}
+
+
+def gun_overlay(rig, src, name):
+    """Copy `src` as `name` and hold the gun up in the sword hand on every frame."""
+    scene, b, pbs = bpy.context.scene, rig.data.bones, rig.pose.bones
+    up, fwd, left = _body_axes(rig)
+    o = -left if SWORD_SIDE == "Right" else left
+    g_edge = _grip_edge_local(rig, SWORD_SIDE)
+    g_axis, _ = _grip_axes_local(rig, SWORD_SIDE)
+    hips_rest = b["mixamorig:Hips"].matrix_local
+    act = src.copy()
+    act.name = name
+    act.use_fake_user = True
+    rig.animation_data.action = act
+    hips = pbs["mixamorig:Hips"]
+    arm, fore, hand = (pbs["mixamorig:%s%s" % (SWORD_SIDE, x)] for x in ("Arm", "ForeArm", "Hand"))
+    f0, f1 = int(act.frame_range[0]), int(act.frame_range[1])
+    for f in range(f0, f1 + 1):
+        scene.frame_set(f)
+        hr = hips.matrix.to_3x3() @ hips_rest.to_3x3().inverted()
+        chest = pbs["mixamorig:Spine2"].head.copy()
+        target = chest + hr @ (o * GUN_HOLD[0] + up * GUN_HOLD[1] + fwd * GUN_HOLD[2])
+        barrel = (hr @ (o * 0.05 + up + fwd * 0.12)).normalized()
+        torso = (hips.head.copy(), pbs["mixamorig:Neck"].head.copy(), TORSO_RADIUS)
+        handle = hr @ (o * GUN_HANDLE[0] + up * GUN_HANDLE[1] + fwd * GUN_HANDLE[2])
+        _gun_arm(arm, fore, hand, target, barrel, handle, g_edge, g_axis, torso)
+        want = _aim_hand(fore, hand, g_edge, barrel, g_axis, handle)
+        if f == f0:
+            rest = hand.bone.matrix_local.to_3x3()
+            hm = hand.matrix.to_3x3() @ rest.inverted() @ rest
+            gb, gh = (hm @ g_edge).normalized(), (hm @ g_axis).normalized()
+            wb, wh = (want @ g_edge).normalized(), (want @ g_axis).normalized()
+            print("GUN_DIAG %s barrel_err=%.0f handle_err=%.0f | want-frame barrel_err=%.0f handle_err=%.0f" % (
+                name, math.degrees(gb.angle(barrel)), math.degrees(gh.angle(handle.normalized())),
+                math.degrees(wb.angle(barrel)), math.degrees(wh.angle(handle.normalized()))))
+        for pb in (arm, fore, hand):
+            _key_rot(pb, f)
+    rig.animation_data.action = None
+    print("GUN_OVERLAY", name, "from", src.name, "frames", f0, f1)
+    return act
 
 
 def add_grip_bones(rig):
@@ -1000,6 +1129,10 @@ def bake_animations(rig, anims):
     idle = next((a for a in keep if a.name in SWORD_IDLE_CLIPS), None)
     if idle is not None:
         keep.update(sword_clips(rig, idle))
+    by_name = {a.name: a for a in keep}
+    for name, src in GUN_OVERLAY.items():
+        if src in by_name:
+            keep.add(gun_overlay(rig, by_name[src], name))
     print("ANIMATIONS", sorted(a.name for a in keep))
 
 
