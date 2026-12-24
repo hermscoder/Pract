@@ -13,10 +13,11 @@ asks `Moves.can_cancel(from, into, t)`; change a row to change a tech.
 | From | Window | Into | Why |
 |---|---|---|---|
 | tumble | any time | slash / jump slash / uppercut | K-style 1 (ref) |
-| slash 1 | first 0.1 s | guard | K-style 2, butterfly (ref) |
+| slash 1 | first 0.1 s | guard | K-style 2: erases the hit (ref) |
 | uppercut | first 0.1 s | guard | (ref) |
 | jump slash | any time | guard | air K-style (ref) |
-| guard end | after 0.08 s | tumble | K-style 3 |
+| guard end | right away | tumble, slash, jump slash | K-style 3, double butterfly (guide: "tap and release") |
+| jump slash | any time | weapon switch | slash shot (ref) |
 | slash recovery | any time | tumble, guard | (ref) |
 | shot, reload | any time | weapon switch | switch cancel (ref) |
 | shot, reload, switch | any time | tumble/roll | guns don't lock movement (ref) |
@@ -27,7 +28,7 @@ while still holding LMB (guard cancels the slash before it hits) → release →
 tumble in a new direction → …
 - Measured in the automated test: **~0.31 s per cycle** vs 0.5 s for a plain
   tumble, zigzagging left/right.
-- A dash pressed during the guard is buffered (0.2 s) and fires as the guard ends.
+- A dash pressed during the guard is buffered (0.2 s) and fires the moment the guard is released.
 
 **Air:** tumble → **LMB** (a *jump slash* ends the tumble; no freeze, no
 cooldown) → **RMB together with LMB**, or **E** → release → tumble again. This is
@@ -39,17 +40,35 @@ how you go left then right (then left…) in one jump.
   - [ ] By hand: the rhythm feels learnable
 
 ## Item 10: Butterfly · `needs playtest`
-**Sequence:** LMB → **RMB at 0.10–0.15 s** while holding LMB (the hit has landed)
-→ release → LMB → …
-- Pract change: the reference's guard window (0.1 s) ended exactly when the hit
-  lands, so a guard always cancelled the hit. Pract extends it to 0.15 s:
-  **guard early = K-style cancel, no damage; guard late = butterfly, damage + guard.**
-- Measured: 4 hits in **0.97 s** vs **1.20 s** for the plain combo, guarding
-  after every hit.
+Source: the community guide https://gunz.com.br/en/guides/butterfly (and
+k-style-basics, double-butterfly, slash-shot), checked against the reference code.
+
+**Butterfly (BF), an air tech:** jump (short) → *optional* dash → **LMB on the
+way up** → **tap guard (E)** → land → jump → …
+- Slash and guard are "nearly simultaneous". The guard erases the sword's
+  return animation.
+- **Why it hits:** a jump slash sends its damage on the click frame (ref), so
+  the guard right after can't erase it. On the ground the first slash's hit is
+  held back 0.1 s and a guard inside that window **erases it**. A ground
+  slash → guard is the K-style cancel and deals no damage.
+- Slashing on the way down, too low for a jump slash, drops the click (ref).
+
+**Double butterfly (DBF):** jump → LMB → tap guard → LMB → tap guard: **two hits
+in one jump**. The guard clears the air-slash lock instantly, and there's no
+jump slash cooldown (ref).
+
+**Slash shot (SS):** jump → hold LMB (jump slash) → **2** (switch cancels the
+air slash) → the shotgun fires on its own while LMB stays held. Air slashes
+don't lock switching; ground slashes do.
+
+- Pract history: earlier Pract had a "ground butterfly" with a 0.15 s guard
+  window. It was removed for the reference's 0.1 s.
 - Acceptance:
-  - [x] Every butterfly slash hits, with a guard after each (automated)
-  - [x] Faster than the plain combo (automated)
-  - [ ] By hand: the 0.10–0.15 s timing feels fair
+  - [x] Ground slash → guard deals no damage (automated)
+  - [x] 3 air butterflies, every slash hits (automated)
+  - [x] Double butterfly: 2 hits in one jump (automated)
+  - [x] Slash shot: air slash hits, switch goes through, shotgun auto-fires (automated)
+  - [ ] By hand: the BF rhythm feels like the reference
 
 ## Tumble-jump · item 3
 Press jump during a tumble: it fires the instant the tumble ends and, holding

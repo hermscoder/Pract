@@ -23,8 +23,10 @@ const ACTIONS := {
 	&"slash4": {duration = 0.40, hit = [0.25, 0.31], freeze = true, no_move = true, no_jump = true},
 	# Recovery after a combo stops (ref "shot return"). Movement allowed.
 	&"slash_return": {duration = 0.25, no_jump = true},
-	# Airborne slash (ref "jump shot"): no freeze.
-	&"jump_slash": {duration = 0.45, hit = [0.10, 0.18], no_move = true, no_jump = true},
+	# Airborne slash (ref "jump shot"): no freeze. (ref) Its damage goes out on
+	# the click frame, so a guard right after it can't erase it: that's why the
+	# butterfly (jump → slash → guard) deals damage in the air but not on the ground.
+	&"jump_slash": {duration = 0.45, hit = [0.0, 0.08], no_move = true, no_jump = true},
 	# Guard: walk and jump allowed (ref). Ends on release after guard_end.
 	&"guard": {duration = 0.0},
 	&"guard_end": {duration = 0.08},
@@ -50,13 +52,17 @@ const CANCELS := [
 	[&"dash", &"slash", 0.0, INF, "K-style 1: a slash ends a tumble (ref)"],
 	[&"dash", &"jump_slash", 0.0, INF, "Air K-style: a jump slash ends an air tumble (ref)"],
 	[&"dash", &"uppercut", 0.0, INF, "Uppercut out of a tumble (ref)"],
-	# Ref: guard only within 0.1 s, before the hit at 0.10 s, so a guard always
-	# cancelled the hit. Pract extends it to 0.15 s: guard before 0.10 s = pure
-	# cancel (K-style, no damage); 0.10–0.15 s = hit lands, then guard (butterfly).
-	[&"slash1", &"guard", 0.0, 0.15, "K-style 2 (early) / butterfly (late)"],
+	# (ref) Guard only within 0.1 s of the first slash, before its hit at 0.10 s:
+	# on the ground a guard always erases the hit (pure K-style cancel).
+	[&"slash1", &"guard", 0.0, 0.10, "K-style 2: guard cancels the first slash (ref)"],
 	[&"uppercut", &"guard", 0.0, 0.10, "Guard within 0.1 s of an uppercut (ref)"],
 	[&"jump_slash", &"guard", 0.0, INF, "Air K-style: guard ends a jump slash (ref)"],
-	[&"guard_end", &"dash", 0.08, INF, "K-style 3: tumble once guard has ended"],
+	# Guide: "tap and release" the block; releasing unlocks the dash and the
+	# next slash at once (the next press is buffered anyway).
+	[&"guard_end", &"dash", 0.0, INF, "K-style 3: tumble as soon as the guard is released"],
+	[&"guard_end", &"slash", 0.0, INF, "Double butterfly: slash again right after the block"],
+	[&"guard_end", &"jump_slash", 0.0, INF, "Double butterfly: slash again right after the block"],
+	[&"jump_slash", &"switch", 0.0, INF, "Slash shot: an air slash doesn't lock switching (ref)"],
 	[&"slash_return", &"dash", 0.0, INF, "Tumble out of slash recovery (ref)"],
 	[&"slash_return", &"guard", 0.0, INF, "Guard out of slash recovery"],
 	[&"shoot", &"switch", 0.0, INF, "Switch cancel: swap weapons right after a shot (ref)"],

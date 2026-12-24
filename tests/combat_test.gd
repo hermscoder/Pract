@@ -25,10 +25,10 @@ func _run() -> void:
 func _item7_cancel_table() -> void:
 	_check(Moves.can_cancel(&"dash", &"slash", 0.3), "table: a slash may end a tumble")
 	_check(Moves.can_cancel(&"slash1", &"guard", 0.05), "table: guard within 0.1 s of the first slash")
-	_check(Moves.can_cancel(&"slash1", &"guard", 0.13), "table: butterfly guard 0.13 s into the first slash")
+	_check(not Moves.can_cancel(&"slash1", &"guard", 0.13), "table: no guard after 0.1 s into the first slash (ref)")
 	_check(not Moves.can_cancel(&"slash1", &"guard", 0.2), "table: no guard 0.2 s into the first slash")
 	_check(not Moves.can_cancel(&"slash2", &"guard", 0.05), "table: no guard from later combo hits")
-	_check(Moves.can_cancel(&"guard_end", &"dash", 0.1), "table: tumble once guard has ended")
+	_check(Moves.can_cancel(&"guard_end", &"dash", 0.0), "table: tumble as soon as the guard is released")
 
 
 # --- Item 8 -------------------------------------------------------------------
@@ -240,36 +240,77 @@ func _item9_k_style() -> void:
 # --- Item 10: butterfly --------------------------------------------------------
 
 func _item10_butterfly() -> void:
-	# Plain combo: time to land 4 hits.
+	# Ground: slash → guard within 0.1 s erases the hit (ref; the K-style cancel).
 	await _reset()
-	var t0 := player.now()
-	for i in 4:
-		await _tap("attack")
-		var h := dummy.hits_taken
-		while dummy.hits_taken == h and player.now() - t0 < 3.0:
-			await physics_frame
-	var combo_time := player.now() - t0
-
-	# Butterfly: slash → (hit lands) → guard at ~0.12 s → release → repeat.
-	await _reset()
-	t0 = player.now()
-	var guards := 0
-	for i in 4:
-		_send("attack", true)
-		await _secs(0.12)
-		_send("secondary", true)
-		await _secs(0.02)
-		if player.combat.action == &"guard":
-			guards += 1
-		_send("secondary", false)
-		_send("attack", false)
-		await _secs(0.09)  # guard_end
-	var fly_time := player.now() - t0
-	_check(dummy.hits_taken == 4 and guards == 4,
-		"butterfly: 4 slashes all hit, guarding after each (hits %d, guards %d)" % [dummy.hits_taken, guards])
-	_check(fly_time < combo_time,
-		"butterfly lands 4 hits faster than the plain combo (%.2f s vs %.2f s)" % [fly_time, combo_time])
+	_send("attack", true)
+	await _secs(0.05)
+	_send("secondary", true)
+	await _secs(0.2)
+	_send("secondary", false)
+	_send("attack", false)
+	_check(dummy.hits_taken == 0, "ground: slash → guard erases the hit (hits %d)" % dummy.hits_taken)
 	await _wait_combat_idle(1.0)
+
+	# Air butterfly (guide): jump → slash on the way up → tap guard → land → repeat.
+	# Damage goes out on the click frame, so the guard right after doesn't erase it.
+	var hits := 0
+	var guards := 0
+	for i in 3:
+		await _reset()
+		await _tap("jump")
+		await _secs(0.06)
+		await _bf_slash_guard()
+		guards += int(_last_guarded)
+		hits += dummy.hits_taken
+		await _wait_for_state(Player.State.GROUND, 1.5)
+	_check(hits == 3 and guards == 3,
+		"air butterfly: 3 × (jump → slash → tap guard), every slash hits (hits %d, guards %d)" % [hits, guards])
+
+	# Double butterfly (guide): jump → slash → guard → slash → guard, two hits in one jump.
+	await _reset()
+	await _tap("jump")
+	await _secs(0.04)
+	await _bf_slash_guard()
+	var first := dummy.hits_taken
+	dummy.global_position = Vector3(0, player.global_position.y, -1.8)
+	dummy.velocity = Vector3.ZERO
+	await _bf_slash_guard()
+	_check(first == 1 and dummy.hits_taken == 2 and not player.is_on_floor(),
+		"double butterfly: two hits in one jump (hits %d, airborne %s)" % [dummy.hits_taken, not player.is_on_floor()])
+	await _wait_for_state(Player.State.GROUND, 1.5)
+	await _wait_combat_idle(1.0)
+
+	# Slash shot (guide): jump → hold LMB (slash) → 2 → the shotgun fires on its own.
+	await _reset()
+	await _tap("jump")
+	await _secs(0.05)
+	_send("attack", true)
+	await _secs(0.02)
+	var slashed := player.combat.action == &"jump_slash"
+	var ammo: int = player.combat.loadout[1].ammo
+	await _tap("weapon_2")
+	await _secs(0.3)
+	_send("attack", false)
+	_check(slashed and dummy.hits_taken == 1 and player.combat.loadout[1].ammo == ammo - 1,
+		"slash shot: air slash hits, switch goes through, held LMB fires the shotgun (hits %d, ammo %d→%d)"
+		% [dummy.hits_taken, ammo, player.combat.loadout[1].ammo])
+	await _wait_for_state(Player.State.GROUND, 1.5)
+	await _tap("weapon_1")
+	await _wait_combat_idle(1.0)
+
+
+var _last_guarded := false
+
+
+func _bf_slash_guard() -> void:
+	_send("attack", true)
+	await _secs(0.02)
+	_send("guard", true)
+	await _secs(0.02)
+	_last_guarded = player.combat.action == &"guard"
+	_send("guard", false)
+	_send("attack", false)
+	await _secs(0.02)
 
 
 # --- Item 11: charge, massives, uppercut ---------------------------------------
@@ -358,6 +399,8 @@ func _item11_charge_massive_uppercut() -> void:
 func _item12_guns() -> void:
 	var c := player.combat
 	await _reset(Vector3(0, 0.1, -5))
+	for w in c.loadout:
+		w.ammo = w.magazine
 	await _tap("weapon_2")
 	await _secs(0.02)
 	_check(c.weapon().id == &"shotgun" and c.action == &"switch", "2 switches to the shotgun (switch action)")

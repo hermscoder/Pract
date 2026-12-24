@@ -88,3 +88,12 @@ and you're guarding part of the time.
   > 0.3 m off the floor, 0.5 s cooldown between them.
 - Velocity: remove the into-wall part, keep the rest × 1.1, add 3 m/s off the
   wall, set vertical to **14 m/s**.
+
+## Community guides (behaviour, not code)
+- https://gunz.com.br/en/guides/k-style-basics/ (index), plus `/butterfly`,
+  `/double-butterfly` and `/slash-shot`. Inputs, cancel chains and common
+  mistakes for K-style techs. They agree with the code where both cover the
+  same thing: the slash ends the dash, the guard erases the slash return, a jump
+  slash sends damage on the click (vanilla), there's no dash counter, the jump
+  queue is 0.3 s, and the click buffer is 0.4 s.
+- No frame counts or dash durations. Those came from animation files we don't have.

@@ -33,7 +33,7 @@ playtest always.
 | 7 | Cancel system core (`scripts/player/moves.gd`: timings + cancel table) | 04 | done (automated) |
 | 8 | Slash combo, jump slash, guard (+ training dummies) | 03 | needs playtest |
 | 9 | **K-style** (tumble → slash → guard → tumble, ground and air) | 04 | needs playtest |
-| 10 | Butterfly (slash → guard loop) | 04 | needs playtest |
+| 10 | Butterfly (air: jump → slash → guard), double butterfly, slash shot | 04 | needs playtest |
 | 11 | Charge, massive (ground + air), uppercut, counter-charge | 03 | needs playtest |
 | 12 | Guns (shotgun, revolver), switching, switch cancel, reload, gun roll | 03/04 | needs playtest |
 

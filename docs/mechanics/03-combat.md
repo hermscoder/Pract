@@ -18,7 +18,7 @@ Timings in `scripts/player/moves.gd`; damage in `scripts/combat/weapon.gd`.
 - **Guard**: hold **LMB + RMB**, pressed together, or **RMB within 0.1 s of the
   first slash** (which cancels that slash before it can hit), or hold **E**
   (ref: a dedicated guard key). You can walk and jump while guarding, but not
-  wall-run. Ends on release (short 0.08 s exit) or after 2 s (ref). Not
+  wall-run. Ends on release (you can dash or slash again immediately) or after 2 s (ref). Not
   possible while tumbling, on a wall, or after a wall jump until landing (ref).
 - **Training dummies** stand near the spawn: they flash, show damage, refill.
 - Not yet: blocking actually stopping damage (needs opponents with attacks, M2/M3).

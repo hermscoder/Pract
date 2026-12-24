@@ -186,7 +186,8 @@ func _finish_slash() -> void:
 func _try_slash() -> void:
 	if not _buffered_attack():
 		return
-	if action in SWORD_LOCKED:
+	if action in SWORD_LOCKED and not (Moves.can_cancel(action, &"slash", action_time)
+			or Moves.can_cancel(action, &"jump_slash", action_time)):
 		return  # stays buffered (ref: no slash during these)
 	if String(action).begins_with("slash") and action_time < Moves.timing(action)["duration"]:
 		return  # wait for this hit to finish; the press stays queued
@@ -208,6 +209,10 @@ func _try_slash() -> void:
 			_start(&"air_massive")
 		else:
 			_start(&"charged_slash")
+		return
+	if not airborne and not player.is_on_floor() and player.height_above_floor() > 0.2 \
+			and not (String(action).begins_with("slash") and combo >= 2):
+		_consume_attack()  # (ref) falling, too low for a jump slash: the click is dropped
 		return
 	if airborne:
 		# No cooldown: the reference sets a 0.8 s melee timer here but only
