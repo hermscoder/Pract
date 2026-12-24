@@ -73,23 +73,17 @@ slashes exist). Values are in `player.gd` → groups "Wall run", "Wall walk",
   - [x] Bumping a wall mid-air without Space doesn't wall-run (automated)
   - [x] Playtested: looks great (2026-12-23)
 
-## Wall climb (any wall) · `needs playtest`
-The reference technique for climbing walls of any height:
-1. Wall walk (run up), keep holding **W**. The flip-off comes with almost no push away.
-2. **Slash** during the flip: it ends the flip with no speed change (reference).
-3. Once you stop rising, if you're still holding W into the wall (within 30°,
-   0.9 m), you **stand against it**: no gravity, running pose. The reference
-   counts this as landed. It lasts as long as W is held.
-4. **Space** from the stand starts a fresh run-up. No run-in speed is needed.
-   Repeat.
-- Releasing W, or losing the wall, drops you. Without the slash the flip
-  plays out and you fall.
-- Each cycle gains about 7.5 m (run-up 3.6 m + flip rise 3.9 m).
-- Values: `player.gd` → group "Wall climb".
+## Run-up flip cancel · `needs playtest`
+Wall walk (run up), keep holding **W**: the flip-off comes with almost no push
+away. A **slash** during the flip ends it with no speed change (reference), so
+you keep the flip's rise right next to the wall (about 7.5 m total: run-up
+3.6 m + flip rise 3.9 m), enough to land on most ledges.
+- **No run-up in the air.** The straight run up a wall needs you landed
+  (reference, and the user's call). In the air facing a wall, Space is the
+  wall bounce. Side wall runs can still start in the air.
 - Acceptance:
-  - [x] Run up → flip → slash → stand → run up again reaches the top of a 12 m wall (automated)
-  - [x] No slash → no stand (automated)
-  - [ ] Playtest: feels like the reference climb
+  - [x] After the cancel, Space in the air facing the wall bounces, never runs up (automated)
+  - [ ] Playtest
 
 ## Dash climb · `needs playtest`
 Jump → **dash into the wall** → **Space** (wall bounce, a backflip off it) →

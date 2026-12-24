@@ -185,8 +185,6 @@ func _pose_for_state(upright: Basis) -> Basis:
 					deg_to_rad(sword_dash_lean_deg))
 		Player.State.WALL_RUN:
 			return _lean(player.wall_run_dir, player.wall_normal, deg_to_rad(wall_run_tilt_deg))
-		Player.State.WALL_STAND:
-			return Basis.looking_at(-player.wall_normal, Vector3.UP)
 		Player.State.WALL_WALK:
 			var f := -player.wall_normal
 			var right := f.cross(Vector3.UP).normalized()

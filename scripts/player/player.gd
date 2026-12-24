@@ -12,7 +12,7 @@ signal wall_flipped(kind: WallFlip)
 ## A wall flip was cut short (an air slash): its animation stops.
 signal wall_flip_cancelled
 
-enum State { GROUND, AIR, WALL_RUN, WALL_WALK, DASH, WALL_STAND }
+enum State { GROUND, AIR, WALL_RUN, WALL_WALK, DASH }
 enum WallFlip { SIDE, BACK, POP, BOUNCE }
 
 ## Character model; empty = auto-load res://assets/characters/player.* or use the capsule.
@@ -93,14 +93,6 @@ enum WallFlip { SIDE, BACK, POP, BOUNCE }
 ## Holding W before the top: tiny drift away (reference behaviour).
 @export var wall_pop_back := 0.5
 
-@export_group("Wall climb")
-## Climbing any wall (reference technique): run up → backflip → slash cancels
-## the flip → once you stop rising, holding W into the wall stands you on it
-## (the reference counts it as landed) → Space runs up again.
-@export var wall_stand_max_angle_deg := 30.0
-@export var wall_stand_reach := 0.9
-## 0 = stand as long as W is held.
-@export var wall_stand_max_time := 0.0
 
 @export_group("Wall common")
 ## A manual jump-off (Space) is allowed this long after starting.
@@ -146,10 +138,6 @@ var wall_run_dir := Vector3.ZERO
 ## After jumping off a wall you can't dash until you land (reference rule;
 ## a slash will clear it once slashes exist).
 var wall_jump_lock := false
-## Set when a slash cancels a wall-walk backflip: the next stop against a wall
-## (holding W) becomes a wall stand.
-var climb_ready := false
-var _last_flip_from_walk := false
 
 var _coyote := 0.0
 var _dash_cooldown := 0.0
@@ -221,7 +209,6 @@ func _physics_process(delta: float) -> void:
 			State.WALL_RUN: _state_wall_run(delta)
 			State.WALL_WALK: _state_wall_walk(delta)
 			State.DASH: _state_dash(delta)
-			State.WALL_STAND: _state_wall_stand(delta)
 
 	var intended := Vector3(velocity.x, 0.0, velocity.z).limit_length(max_horizontal_speed)
 	velocity.x = intended.x
@@ -372,18 +359,15 @@ func _state_ground(delta: float) -> void:
 func _state_air(delta: float) -> void:
 	_air_control(delta)
 	velocity.y = maxf(velocity.y - gravity * delta, -max_fall_speed)
-	if climb_ready and velocity.y <= 0.0 and _try_wall_stand():
-		return
 	_try_jump()
 
 
 ## An air slash ends a wall jump-off flip (no speed change) and allows
-## tumbling again. After a wall-walk backflip it also readies a wall stand.
+## tumbling again. The run up a wall needs you landed (reference), so in the
+## air facing a wall, Space is the wall bounce, never a new run-up.
 func cancel_wall_flip() -> void:
 	if not wall_jump_lock:
 		return
-	if _last_flip_from_walk:
-		climb_ready = true
 	wall_jump_lock = false
 	wall_flip_cancelled.emit()
 
@@ -396,42 +380,6 @@ func _slash_cancels_new_flip() -> void:
 	var a := combat.action
 	if (a == &"jump_slash" or a == &"air_massive") and combat.action_time <= flip_slash_grace:
 		cancel_wall_flip()
-
-
-func _wall_ahead() -> Dictionary:
-	var f := _facing()
-	var hit := _ray(global_position + Vector3.UP * 1.0, f, wall_stand_reach)
-	if hit.is_empty() or _flat(hit.normal).dot(-f) < cos(deg_to_rad(wall_stand_max_angle_deg)):
-		return {}
-	return hit
-
-
-func _try_wall_stand() -> bool:
-	if not Input.is_action_pressed("move_forward"):
-		return false
-	var hit := _wall_ahead()
-	if hit.is_empty():
-		return false
-	wall_normal = _flat(hit.normal)
-	velocity = Vector3.ZERO
-	climb_ready = false
-	_set_state(State.WALL_STAND)
-	return true
-
-
-func _state_wall_stand(_delta: float) -> void:
-	velocity = -wall_normal * 0.5  # keep contact; no gravity while standing
-	var hit := _wall_ahead()
-	if not Input.is_action_pressed("move_forward") or hit.is_empty() \
-			or (wall_stand_max_time > 0.0 and state_time >= wall_stand_max_time):
-		_set_state(State.AIR)
-		return
-	if _buffered("jump") and not combat.blocks_jump() and not combat.is_guarding():
-		# Counts as landed: a fresh run-up, no run-in speed needed.
-		wall_normal = _flat(hit.normal)
-		velocity = Vector3.ZERO
-		_consume("jump")
-		_set_state(State.WALL_WALK)
 
 
 func _state_wall_run(delta: float) -> void:
@@ -498,7 +446,7 @@ func _after_move() -> void:
 			if is_on_floor():
 				_land()
 				_set_state(State.GROUND)
-		State.WALL_RUN, State.WALL_WALK, State.WALL_STAND:
+		State.WALL_RUN, State.WALL_WALK:
 			if is_on_floor() and state_time > 0.1 and velocity.y <= 0.0:
 				_land()
 				_set_state(State.GROUND)
@@ -604,7 +552,6 @@ func _wall_jump_off(reached_top := false) -> void:
 			velocity = wall_normal * wall_flip_back + Vector3.UP * wall_flip_up
 	_consume("jump")
 	wall_jump_lock = true
-	_last_flip_from_walk = state == State.WALL_WALK
 	_set_state(State.AIR)
 	wall_flipped.emit(kind)
 	_slash_cancels_new_flip()
@@ -628,7 +575,6 @@ func _try_wall_bounce() -> bool:
 	_last_bounce_time = _clock
 	_consume("jump")
 	wall_jump_lock = true
-	_last_flip_from_walk = false
 	_set_state(State.AIR)
 	wall_flipped.emit(WallFlip.BOUNCE)
 	_slash_cancels_new_flip()
@@ -658,7 +604,6 @@ func _try_dash() -> void:
 
 func _land() -> void:
 	wall_jump_lock = false
-	climb_ready = false
 
 
 func _set_state(s: State) -> void:

@@ -76,9 +76,6 @@ static func _movement(p: Player, flip: StringName) -> Dictionary:
 			return _entry(["wall_run_" + side, "wall_run"], true)
 		Player.State.WALL_WALK:
 			return _entry(["wall_walk"], true)
-		Player.State.WALL_STAND:
-			# Reference footage: a running pose against the wall, between run-ups.
-			return _entry(["wall_stand"] + _variant("run", gun), true)
 		Player.State.AIR:
 			if flip != &"":
 				return _entry([flip, "jump_up"])

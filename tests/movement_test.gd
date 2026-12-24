@@ -252,8 +252,9 @@ func _run() -> void:
 		"wall walk + hold W pops you onto a 3 m ledge (y %.2f)" % player.global_position.y)
 	Input.action_release("move_forward")
 
-	# Wall climb (any wall): run up → flip → slash cancels it → holding W you
-	# stand against the wall → Space runs up again, higher. 12 m outer wall, face z = -59.5.
+	# Run up → backflip → slash cancels it → still facing the wall in the air,
+	# holding W: Space is the wall bounce. A run-up needs you landed (reference;
+	# user: "up wall run in the air shouldn't be possible").
 	player.rotation.y = 0.0
 	player.teleport(Vector3(0, 0.05, -57.0))
 	await _secs(0.167)
@@ -263,19 +264,18 @@ func _run() -> void:
 	var off2 := await _wait_for_state(Player.State.AIR, 1.0)
 	await _secs(0.05)
 	await _tap("attack")  # cancel the backflip
-	var stood := await _wait_for_state(Player.State.WALL_STAND, 1.0)
-	var stand_y := player.global_position.y
-	_check(off2 and stood and stand_y > 6.0,
-		"climb: slash after the flip, then stand on the wall (state %s, y %.1f)" % [_state(), stand_y])
-	await _secs(0.3)
-	_check(player.state == Player.State.WALL_STAND and absf(player.velocity.y) < 0.01,
-		"climb: standing holds you in place")
-	await _tap("jump")
 	await _secs(0.05)
-	_check(player.state == Player.State.WALL_WALK, "climb: Space from the stand runs up again (%s)" % _state())
-	var on_top := await _wait_for_state(Player.State.GROUND, 3.0)
-	_check(on_top and player.global_position.y > 11.9,
-		"climb: the second run-up gets you onto the 12 m wall (y %.1f)" % player.global_position.y)
+	_check(off2 and not player.wall_jump_lock, "run-up backflip cancelled by the slash")
+	var saw_walk := false
+	var bounced2 := false
+	for k in 120:  # ~1 s of Space presses while drifting along the wall
+		if k % 12 == 0:
+			await _tap("jump")
+		else:
+			await physics_frame
+		saw_walk = saw_walk or player.state == Player.State.WALL_WALK
+		bounced2 = bounced2 or player._clock - player._last_bounce_time < 0.05
+	_check(not saw_walk and bounced2, "in the air facing the wall, Space bounces, never runs up (walk %s, bounce %s)" % [saw_walk, bounced2])
 	Input.action_release("move_forward")
 	await _wait_for_state(Player.State.GROUND, 4.0)
 
@@ -353,21 +353,6 @@ func _run() -> void:
 	_check(old_bounced and player.wall_jump_lock and player.visual._flip_t >= 0.0,
 		"slash 0.3 s before the bounce: the flip plays (bounced %s, lock %s)" % [old_bounced, player.wall_jump_lock])
 	await _wait_for_state(Player.State.GROUND, 4.0)
-
-	# Without the slash, the flip plays out: no wall stand, you fall back down.
-	player.teleport(Vector3(0, 0.05, -57.0))
-	await _secs(0.167)
-	Input.action_press("move_forward")
-	await _secs(0.25)
-	await _tap("jump")
-	var saw_stand := false
-	for k in 360:
-		await physics_frame
-		saw_stand = saw_stand or player.state == Player.State.WALL_STAND
-		if player.state == Player.State.GROUND and k > 30:
-			break
-	_check(not saw_stand and player.state == Player.State.GROUND, "no slash, no wall stand: back on the ground")
-	Input.action_release("move_forward")
 
 	# Wall bounce: Space just after touching a wall mid-air.
 	player.teleport(Vector3(30, 3.0, -18.8))

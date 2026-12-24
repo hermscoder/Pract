@@ -84,7 +84,6 @@ func _on_state(s: Player.State) -> void:
 		Player.State.DASH: _add("▶ dash" if not player.dash_is_roll else "▶ roll", Color.YELLOW)
 		Player.State.WALL_RUN: _add("▶ wall run", Color.YELLOW)
 		Player.State.WALL_WALK: _add("▶ wall walk", Color.YELLOW)
-		Player.State.WALL_STAND: _add("▶ wall stand", Color.YELLOW)
 		Player.State.GROUND: _add("▶ land", Color.GRAY)
 
 

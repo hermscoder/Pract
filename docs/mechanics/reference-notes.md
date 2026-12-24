@@ -128,8 +128,9 @@ and you're guarding part of the time.
 - Footage shows climbs made of repeated run-up → backflip → slash (→ guard)
   cycles about 1.2–1.5 s apart, with a still "running" moment against the wall
   between them. Per the user (2026-12-24), this works on **any** wall. Pract
-  models it as a wall stand: after a slash cancels a wall-walk backflip, holding
-  W into the wall counts as landed, so another run-up can start.
+  first modelled it as a "wall stand" that counted as landed; removed the same
+  day: the user confirmed a straight run-up can't start in the air (only the
+  wall bounce, or a side wall run). Climbing is the dash climb.
 
 ## Weapons (footage, 2026-12-24)
 - Weapon switch: 0.30–0.40 s from switching to the first shot (7 measured,
