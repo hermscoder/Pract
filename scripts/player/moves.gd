@@ -124,6 +124,10 @@ const SLASH_QUEUE_TIME := 0.4       # (ref) next-slash press is remembered this 
 const CHARGE_TIME := 1.7            # (ref: frame 52 of the charge animation at 30 fps)
 const CHARGED_DURATION := 15.0      # (ref) how long you stay charged
 const COUNTER_CHARGED_DURATION := 1.0  # (ref) charged this long after guarding a melee hit
+## Half step: after switching sword → gun during a sword dash, a dash started
+## this soon after the switch is still a sword dash. Footage: inside the 0.35 s
+## draw; widened on request (playtest misses were 0.02-0.06 s late).
+const HALF_STEP_WINDOW := 0.45
 const JUMP_SLASH_MIN_HEIGHT := 0.8  # (ref) higher than this (or rising) = jump slash
 const JUMP_SLASH_RISING_SPEED := 1.0  # (ref)
 

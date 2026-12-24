@@ -100,8 +100,11 @@ Sword out: **dash** (e.g. left) → **2** during the dash → **dash back** whil
 gun is still being drawn (0.35 s). The second dash is a **sword dash**, not a
 roll, with the gun in hand. Rules (reference + footage + user tests):
 - A switch goes through mid-dash; the dash in progress keeps its style.
-- After a switch made during a sword dash, a dash started during the draw is a
-  sword dash. After the draw, or after a switch from standing, it's a roll.
+- After a switch made during a sword dash, a dash started within **0.45 s** of
+  the switch is a sword dash (footage showed it inside the 0.35 s draw; widened
+  on request). Later, or after a switch from standing, it's a roll.
+- Tip: press 2 late in the first dash. The second dash can't start until the
+  first ends, so an early switch wastes the window.
 - A dash pressed during a ground slash is lost: the slash holds you in place,
   and no dash comes after it. A ground slash can't be cut by a switch.
 - Acceptance:

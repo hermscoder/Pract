@@ -44,6 +44,7 @@ var _next_shot_at: Array[float] = []
 var _last_slot := 0
 var _switch_request := -1
 var _switched_mid_sword_dash := false
+var _switched_at := -INF
 var _reload_request := false
 var _rng := RandomNumberGenerator.new()
 
@@ -60,11 +61,12 @@ func weapon() -> Weapon:
 
 
 ## The weapon that decides how you move (dash or roll). Half step (footage):
-## sword dash → switch to a gun DURING the dash → dash again while the gun is
-## still being drawn = another sword dash. A switch from standing still, then
+## sword dash → switch to a gun DURING the dash → dash again within
+## Moves.HALF_STEP_WINDOW of the switch = another sword dash. A switch from standing still, then
 ## a dash during the draw, is a normal roll (user test).
 func movement_weapon() -> Weapon:
-	if action == &"switch" and _switched_mid_sword_dash:
+	if _switched_mid_sword_dash and player.now() - _switched_at <= Moves.HALF_STEP_WINDOW \
+			and loadout[_last_slot].kind == Weapon.Kind.SWORD:
 		return loadout[_last_slot]
 	return weapon()
 
@@ -318,6 +320,7 @@ func _try_switch() -> void:
 	_switch_request = -1
 	_switched_mid_sword_dash = player.state == Player.State.DASH and not player.dash_is_roll \
 		and loadout[slot].kind == Weapon.Kind.SWORD
+	_switched_at = player.now()
 	_last_slot = slot
 	slot = to
 	combo = 0

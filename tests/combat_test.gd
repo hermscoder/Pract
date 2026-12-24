@@ -646,11 +646,31 @@ func _half_step() -> void:
 	while not (player.state == Player.State.DASH and player.dash_dir().x > 0.5) and t < 0.5:
 		await physics_frame
 		t += 1.0 / Engine.physics_ticks_per_second
-	_check(player.dash_dir().x > 0.5 and not player.dash_is_roll and c.action == &"switch",
-		"half step: the dash back right is a sword dash during the draw (roll %s, action %s)" % [player.dash_is_roll, c.action])
+	_check(player.dash_dir().x > 0.5 and not player.dash_is_roll,
+		"half step: the dash back right is a sword dash (roll %s)" % player.dash_is_roll)
 	await _wait_combat_idle(1.0)
 	await _tap("weapon_1")
 	await _wait_combat_idle(1.0)
+
+	# Window: the second dash 0.40 s after the switch (past the 0.35 s draw) is
+	# still a sword dash; 0.55 s after, a roll.
+	for case in [[0.40, false], [0.55, true]]:
+		Input.action_press("move_left")
+		await _tap("dash")
+		await _secs(0.25)
+		Input.action_release("move_left")
+		await _tap("weapon_2")
+		await _secs(case[0] - 0.05)
+		Input.action_press("move_right")
+		await _tap("dash")
+		await _secs(0.05)
+		Input.action_release("move_right")
+		_check(player.state == Player.State.DASH and player.dash_is_roll == case[1],
+			"half step, second dash %.2f s after the switch: %s (%s, roll %s)"
+			% [case[0], "roll" if case[1] else "sword dash", _state(), player.dash_is_roll])
+		await _wait_combat_idle(1.5)
+		await _tap("weapon_1")
+		await _wait_combat_idle(1.0)
 
 	# Control: switch from standing, dash during the draw → roll.
 	await _tap("weapon_2")
