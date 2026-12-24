@@ -107,9 +107,10 @@ enum WallFlip { SIDE, BACK, POP, BOUNCE }
 @export_group("Dash (tumble)")
 ## Reference: 10 m/s with a sword out (9 with a gun, once weapons exist).
 @export var dash_speed := 10.0
-## How long a tumble lasts (≈ 5 m). You can't steer or jump during it; a jump
-## pressed during it is buffered and fires as it ends (keeping its speed).
-@export var dash_duration := 0.5
+## How long a tumble lasts (≈ 3.5 m). Measured from reference footage: 0.34–0.36 s
+## over 3 dashes. You can't steer or jump during it; a jump pressed during it
+## is buffered and fires as it ends (keeping its speed).
+@export var dash_duration := 0.35
 ## Extra wait after a dash ends before the next one. 0 = original rule
 ## (a new dash may start as soon as the previous one ends).
 @export var dash_cooldown := 0.0

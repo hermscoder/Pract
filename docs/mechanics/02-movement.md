@@ -9,7 +9,7 @@ Camera-relative WASD. The character always faces the aim direction (strafe-style
 
 ## Item 3: Tumble (dash) · `needs playtest`
 Double-tap a direction (no dash key by default, like the reference). Matches the reference:
-- **10 m/s for 0.5 s (≈ 5 m)**. Moved by velocity only (the reference's tumble
+- **10 m/s for 0.35 s (≈ 3.5 m)**, measured from footage (0.34–0.36 s). Moved by velocity only (the reference's tumble
   animation doesn't move the body). 9 m/s with a gun, once weapons exist.
 - **Committed**: no steering, no friction, and **no jumping** during it.
 - **Tumble-jump**: a jump pressed during the tumble is buffered (0.3 s) and fires
@@ -34,7 +34,7 @@ Double-tap a direction (no dash key by default, like the reference). Matches the
   2026-12-23: with the reference's full reset you landed before the second dash.)
 - A dash pressed up to 0.2 s early is remembered and fires as soon as it can.
 - Slash → block cancels (K-style) make the chain faster and tighter than plain dashing.
-- The tumble's 0.5 s duration is what limits how often you can dash.
+- The tumble's 0.35 s duration is what limits how often you can dash.
 
 All wall moves follow the reference: **you press Space to start them**
 (touching a wall alone does nothing), and **they end in a jump-off**. After any

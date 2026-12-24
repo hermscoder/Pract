@@ -35,8 +35,9 @@ cancels being instant, not from running.
   direction. Distance comes mostly from the tumble *animation's* root motion.
 - No ground friction while tumbling. Ends when the tumble animation finishes.
 - The tumble animation is flagged as *not* moving the body, so velocity alone
-  moves you. The duration isn't in the repo; `TUMBLE_DELAY_TIME = 0.5 s` hints at
-  it. Pract uses 0.5 s (≈ 5 m).
+  moves you. The duration isn't in the repo (`TUMBLE_DELAY_TIME = 0.5 s` was a
+  misleading hint). **Measured from footage: 0.34–0.36 s** over 3 dashes, so Pract
+  uses 0.35 s (≈ 3.5 m).
 - **No jumping and no movement input during a tumble.** A jump pressed during it
   stays queued (0.3 s) and fires when it ends.
 - Horizontal speed is capped at **10 m/s** at all times (ground and air).
@@ -97,3 +98,10 @@ and you're guarding part of the time.
   slash sends damage on the click (vanilla), there's no dash counter, the jump
   queue is 0.3 s, and the click buffer is 0.4 s.
 - No frame counts or dash durations. Those came from animation files we don't have.
+
+## Measured from reference footage (30 fps screen recordings)
+- Jump airtime: 0.70–0.76 s over 21 jumps (code: 0.72 s). A jump slash doesn't change it.
+- Jump slash: a fixed 0.6 s from the click; plays past landing.
+- Ground combo, swing to swing: 0.46–0.50 / 0.27–0.34 / 0.33–0.46 s; slash 4 +
+  recovery 0.57–0.63 s; full 4-hit combo 1.80–1.83 s.
+- Sword dash: 0.34–0.36 s, with a blue glow on forward dashes.

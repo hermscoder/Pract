@@ -32,7 +32,7 @@ Full catalogue and work order: [mechanics/](mechanics/README.md). Values live in
 | Run | WASD | 6.3 m/s forward, 4.5 m/s strafe/back, camera-relative; the character always faces aim |
 | Jump | Space | 9 m/s up, gravity 25, keeps 50 % speed + 45 % redirected to input, 0.1 s coyote, 0.3 s buffer |
 | Air control | WASD in air | 5 % nudge below run speed only: committed arcs |
-| Tumble (dash) | Double-tap dir | 10 m/s for 0.5 s (≈ 5 m), no steering or jumping during it. Unlimited air tumbles; each stops a fall but keeps a rise |
+| Tumble (dash) | Double-tap dir | 10 m/s for 0.35 s (≈ 3.5 m, measured from footage), no steering or jumping during it. Unlimited air tumbles; each stops a fall but keeps a rise |
 | Tumble-jump | Space during a tumble | Buffered; fires as the tumble ends, keeping ~9.5 m/s. Horizontal speed capped at 10 m/s everywhere |
 | Wall run | Run at a wall ~45° + Space | 7 m/s along the wall, body tilted, ends in an automatic flip-off (+7 away, +13 up) |
 | Wall walk | Run straight at a wall + Space | Run up 3 m/s for ≤ 0.95 s, then backflip, or pop onto the ledge holding W |

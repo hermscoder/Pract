@@ -60,7 +60,7 @@ func _run() -> void:
 	Input.action_press("move_forward")
 	await _secs(0.333)
 
-	# Item 3: tumble (reference): 10 m/s for 0.5 s ≈ 5 m, no steering, no jumping during it.
+	# Item 3: tumble (reference): 10 m/s for 0.35 s ≈ 3.5 m, no steering, no jumping during it.
 	var start := player.global_position
 	await _tap("dash")
 	await _secs(0.05)
@@ -68,7 +68,7 @@ func _run() -> void:
 		"tumble moves at 10 m/s (%.2f)" % player.horizontal_speed())
 	Input.action_release("move_forward")
 	Input.action_press("move_right")  # steering attempt: must be ignored
-	await _secs(0.2)
+	await _secs(0.12)
 	_check(player.state == Player.State.DASH and absf(player.velocity.x) < 0.01, "can't steer during a tumble")
 	Input.action_release("move_right")
 	Input.action_press("move_forward")  # hold the tumble's direction so the jump redirects along it
@@ -77,7 +77,8 @@ func _run() -> void:
 	_check(player.state == Player.State.DASH, "jump doesn't cancel a tumble")
 	await _wait_for_state(Player.State.AIR, 0.4)
 	var travelled := Vector2(start.x, start.z).distance_to(Vector2(player.global_position.x, player.global_position.z))
-	_check(travelled > 4.7 and travelled < 5.6, "tumble covers ≈ 5 m (%.2f)" % travelled)
+	var dash_len := player.dash_speed * player.dash_duration
+	_check(absf(travelled - dash_len) < 0.5, "tumble covers ≈ %.1f m (%.2f)" % [dash_len, travelled])
 	await _secs(0.02)
 	var expected_tj := player.dash_speed * (player.jump_keep_ratio + player.jump_redirect_ratio)
 	_check(player.state == Player.State.AIR and player.velocity.y > 0.0 and player.horizontal_speed() > expected_tj - 0.6,
