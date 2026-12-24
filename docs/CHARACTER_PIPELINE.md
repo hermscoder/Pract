@@ -94,8 +94,11 @@ Slots: **head** (hats, hair), **upper** (tops), **lower** (pants), **feet**
 - The system outfits (`female_casualsuit01` …) are one mesh for top and pants.
   Real upper/lower slots need separate tops and pants (CC0 packs "Shirts 01",
   "Pants 01") or splitting the suit.
-- The sneakers include socks that poke through the jeans at the ankles: items
-  must hide lower clothing layers, not only skin.
+- Hidden layers are deleted at build time (`hide_covered`): skin under clothes,
+  and lower clothing layers (by mhclo `z_depth`) under higher ones. This bakes
+  the outfit into the body, so an item that uncovers skin (e.g. a tank top over
+  this body) needs body regions that are hidden per equipped item instead.
+  Item builds (`--item`) are trimmed against the preset's outfit the same way.
 - `female_casualsuit01`'s shirt print is the MakeHuman logo. Replace its texture
   with our own design before shipping.
 - The GLB is ~20 MB, mostly textures. Consider Git LFS or smaller textures before

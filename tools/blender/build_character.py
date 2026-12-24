@@ -378,6 +378,116 @@ def bake_animations(rig, anims):
     print("ANIMATIONS", sorted(a.name for a in keep))
 
 
+# Only these need see-through edges. Everything else is exported opaque: a
+# blended body/shirt/jeans makes the engine sort whole meshes, so skin or socks
+# can draw on top of the clothes (spots and patches).
+SEE_THROUGH_TYPES = ("Hair", "Eyebrows", "Eyelashes")
+
+
+def make_opaque(objs, object_type):
+    """Cut the alpha link on every material of non-hair meshes so glTF exports OPAQUE."""
+    for obj in objs:
+        if obj.type != "MESH" or object_type(obj) in SEE_THROUGH_TYPES:
+            continue
+        for slot in obj.material_slots:
+            mat = slot.material
+            if not mat or not mat.use_nodes:
+                continue
+            for node in mat.node_tree.nodes:
+                if node.type == "BSDF_PRINCIPLED":
+                    alpha = node.inputs["Alpha"]
+                    for link in list(alpha.links):
+                        mat.node_tree.links.remove(link)
+                    alpha.default_value = 1.0
+            if hasattr(mat, "surface_render_method"):
+                mat.surface_render_method = "DITHERED"
+            if hasattr(mat, "blend_method"):
+                mat.blend_method = "OPAQUE"
+
+
+# Layers closer to the body hide where a later layer covers them: skin under the
+# shirt, sock tops under the jeans. Without this, tight clothes let the inner
+# surface poke through (spots on the shirt, white patches on the jeans).
+COVER_OUT = 0.06                    # m: outer layer within this distance outside -> covered
+COVER_IN = 0.015                    # m: inner surface already this far through -> covered
+
+
+def _layer_depth(obj, object_type):
+    """Body = 0; clothes use z_depth from their .mhclo file (higher = worn over)."""
+    t = object_type(obj)
+    if t in ("Proxymeshes", "Basemesh"):
+        return 0
+    if t != "Clothes":
+        return None
+    name = obj.name.split(".")[-1]                  # "runner_f.shoes05" -> "shoes05"
+    AS = importlib.import_module(MPFB + ".services").AssetService
+    path = AS.find_asset_absolute_path("%s/%s.mhclo" % (name, name), asset_subdir="clothes")
+    if path and os.path.exists(path):
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if line.startswith("z_depth"):
+                    return int(line.split()[1])
+    return 1
+
+
+def hide_covered(meshes, object_type, only=None):
+    """Delete faces of each layer that a higher layer fully covers (at rest pose).
+
+    `only` limits which meshes are trimmed (e.g. a shop item); every mesh still
+    counts as a cover.
+    """
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    rig = meshes[0].parent
+    rig.data.pose_position = "REST"
+    deps = bpy.context.evaluated_depsgraph_get()
+    depth = {o: _layer_depth(o, object_type) for o in meshes}
+    layers = [o for o in meshes if depth[o] is not None]
+    for inner in layers:
+        if only is not None and inner not in only:
+            continue
+        outers = [o for o in layers if depth[o] > depth[inner]]
+        if not outers:
+            continue
+        trees = []
+        for o in outers:
+            ev = o.evaluated_get(deps)
+            m = ev.to_mesh()
+            mw = o.matrix_world
+            trees.append(BVHTree.FromPolygons([mw @ v.co for v in m.vertices], [tuple(p.vertices) for p in m.polygons]))
+            ev.to_mesh_clear()
+        masks = [m for m in inner.modifiers if m.type == "MASK"]
+        for m in masks:                             # keep vertex indices = base mesh
+            m.show_viewport = False
+        deps.update()
+        ev = inner.evaluated_get(deps)
+        m = ev.to_mesh()
+        mw, nw = inner.matrix_world, inner.matrix_world.to_3x3()
+        covered = set()
+        for v in m.vertices:
+            co, n = mw @ v.co, (nw @ v.normal).normalized()
+            for t in trees:
+                if t.ray_cast(co, n, COVER_OUT)[0] is not None or t.ray_cast(co, -n, COVER_IN)[0] is not None:
+                    covered.add(v.index)
+                    break
+        ev.to_mesh_clear()
+        for m in masks:
+            m.show_viewport = True
+        bm = bmesh.new()
+        bm.from_mesh(inner.data)
+        bm.verts.ensure_lookup_table()
+        doomed = [f for f in bm.faces if all(v.index in covered for v in f.verts)]
+        bmesh.ops.delete(bm, geom=doomed, context="FACES_ONLY")
+        loose = [v for v in bm.verts if not v.link_faces]
+        bmesh.ops.delete(bm, geom=loose, context="VERTS")
+        bm.to_mesh(inner.data)
+        bm.free()
+        inner.data.update()
+        print("HIDDEN", inner.name, "depth", depth[inner], "faces", len(doomed), "under", [o.name for o in outers])
+    rig.data.pose_position = "POSE"
+    deps.update()
+
+
 def export_glb(path, objs, animations=False):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     select_only(objs)
@@ -423,6 +533,8 @@ def main():
     if os.environ.get("GRIP_PROBE"):    # debug: a handle-sized rod in each grip
         add_grip_probes(rig)
     character = [rig] + [o for o in rig.children if o.type == "MESH"]
+    hide_covered(character[1:], OS.get_object_type)
+    make_opaque(character, OS.get_object_type)
     export_glb(out, character, animations=bool(anims))
 
     # Equipment items: fit each to the same body, export with the skeleton only.
@@ -430,11 +542,16 @@ def main():
         path = AS.find_asset_absolute_path(mhclo.split("/", 1)[1], asset_subdir=mhclo.split("/", 1)[0])
         # Items must be fitted against the base mesh, so rebuild it for fitting.
         clean_scene()
-        basemesh = HS.deserialize_from_json_file(preset, dict(settings, load_clothes=False))
+        # The preset's outfit is loaded too, so the item can be trimmed where the
+        # outfit covers it; only the item itself is exported.
+        basemesh = HS.deserialize_from_json_file(preset, settings)
         rig = basemesh.parent
         before = set(rig.children)
         HS.add_mhclo_asset(path, basemesh, asset_type="Clothes", subdiv_levels=0, material_type="MAKESKIN")
         new = [o for o in rig.children if o not in before and o.type == "MESH"]
+        worn = [o for o in before if o.type == "MESH" and OS.get_object_type(o) == "Clothes"]
+        hide_covered(new + worn, OS.get_object_type, only=new)
+        make_opaque(new, OS.get_object_type)
         export_glb(item_out, [rig] + new)
 
 
