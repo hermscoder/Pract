@@ -15,6 +15,7 @@
 | R | — | Reload |
 | F5 | Respawn | same |
 | F3 | Toggle debug HUD | same |
+| F4 | Toggle the on-screen key display (keys held + last presses and moves, timed) | same |
 | Esc | Free the mouse (click to recapture) | same |
 
 Defaults match the reference game's default keymap. Bindings live in

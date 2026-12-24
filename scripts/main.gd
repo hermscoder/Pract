@@ -29,6 +29,9 @@ func _ready() -> void:
 	player.camera_rig = rig
 
 	_build_hud()
+	var inputs := InputDisplay.new()
+	inputs.player = player
+	add_child(inputs)
 
 
 func _physics_process(_delta: float) -> void:
@@ -58,7 +61,7 @@ func _process(_delta: float) -> void:
 			+ "Wall jump: Space right after touching a wall mid-air\n"
 			+ "LMB slash (hold after 1st slash = charge) | Shift (or LMB+RMB) guard | RMB uppercut\n"
 			+ "1/2/3, Q/E or wheel weapons | R reload\n"
-			+ "F5 respawn | F3 toggle HUD | Esc free mouse",
+			+ "F5 respawn | F3 toggle HUD | F4 key display | Esc free mouse",
 		]
 
 

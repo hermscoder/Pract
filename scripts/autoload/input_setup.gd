@@ -21,6 +21,7 @@ const KEY_BINDINGS := {
 	"reload": [KEY_R],
 	"respawn": [KEY_F5],
 	"toggle_debug": [KEY_F3],
+	"toggle_inputs": [KEY_F4],
 	# No default key (the reference has none); kept so they can be bound later.
 	"dash": [],          # dash = double-tap a direction
 	"quick_switch": [],  # last weapon
