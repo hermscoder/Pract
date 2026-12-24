@@ -63,25 +63,47 @@ def select_only(objs):
     bpy.context.view_layer.objects.active = objs[0]
 
 
-# Closed fists. Hands are not a focus, so every clip gets a fixed fist instead of
-# procedural fingers. The fist is built from the hand's geometry, not from how the
-# rig orients its finger bones: the four fingers are first made parallel (no
-# spread, as in a real fist), then each chain curls about the knuckle line toward
-# the palm. The thumb then folds over the curled fingers.
-FIST = (88.0, 100.0, 75.0)          # degrees, knuckle -> fingertip
-THUMB = (20.0, 20.0, 40.0)          # degrees, base -> tip
-THUMB_MIX = -0.5                    # <0 keeps the thumb on the outside of the curled fingers
+# Grip hands. Hands are not a focus, so every clip gets one fixed hand shape
+# instead of procedural fingers: a relaxed grip around an invisible cylinder, so a
+# sword, knife or pistol handle can be placed in the hand without touching it.
+# The shape comes from the hand's geometry, not from how the rig orients its
+# finger bones: the fingers are made parallel, then each joint angle is searched
+# so the finger joints sit evenly around the cylinder; likewise the thumb wraps
+# the other side.
+GRIP_RADIUS = 0.016                 # m: handle radius (~3.2 cm grip)
+FINGER_RADIUS = 0.008               # m: finger bone to skin
+PALM_DEPTH = 0.012                  # m: knuckle bone to palm skin
 FINGERS = ("Index", "Middle", "Ring", "Pinky")
+GRIP_INFO = {}                      # side -> (axis point, axis dir) in Hand bone space; for docs/weapons
+
+
+def _grip_frame(bones, p, sg):
+    hand, idx, mid, pnk = (bones.get(p + s) for s in ("", "Index1", "Middle1", "Pinky1"))
+    if not (hand and idx and mid and pnk):
+        return None
+    hd = (mid.head_local - hand.head_local).normalized()          # along the hand
+    fw = idx.head_local - pnk.head_local                           # across the knuckles
+    fw = (fw - hd * fw.dot(hd)).normalized()
+    palm = (-sg * fw.cross(hd)).normalized()                       # out of the palm
+    centre = mid.head_local + palm * (PALM_DEPTH + GRIP_RADIUS)    # handle axis passes here
+    axis = (idx.head_local - pnk.head_local).normalized()          # handle runs along the knuckle
+    return hand, hd, axis, palm, centre                             # line: diagonal, like a real grip
+
+
+def _axis_dist(pt, centre, fw):
+    v = pt - centre
+    return (v - fw * v.dot(fw)).length
 
 
 def _fist_pose(rig):
-    """{bone name: Euler XYZ} (rotation relative to the rest pose) for both fists."""
+    """{bone name: Euler XYZ} (rotation relative to rest) for both hands gripping."""
+    import itertools
     from mathutils import Quaternion
     bones = rig.data.bones
     pose = {}
+    want = GRIP_RADIUS + FINGER_RADIUS
 
     def local_rot(bone, posed, posed_of):
-        """Pose rotation that gives `bone` the armature-space orientation `posed`."""
         rest = bone.matrix_local.to_3x3()
         par = bone.parent
         prest = par.matrix_local.to_3x3() if par else rest.copy().identity()
@@ -90,50 +112,122 @@ def _fist_pose(rig):
 
     for side, sg in (("Left", 1.0), ("Right", -1.0)):
         p = "mixamorig:" + side + "Hand"
-        hand, idx, mid, pnk = (bones.get(p + s) for s in ("", "Index1", "Middle1", "Pinky1"))
-        if not (hand and idx and mid and pnk):
+        frame = _grip_frame(bones, p, sg)
+        if not frame:
             continue
-        hd = (mid.head_local - hand.head_local).normalized()         # along the hand
-        fw = idx.head_local - pnk.head_local                          # across the knuckles
-        fw = (fw - hd * fw.dot(hd)).normalized()
-        palm = (-sg * fw.cross(hd)).normalized()                      # out of the palm
-        curl_axis = hd.cross(palm).normalized()                       # turns hd toward palm
+        hand, hd, fw, palm, centre = frame
+        curl_axis = hd.cross(palm).normalized()             # fingers curl straight, around the handle
         posed_of = {}
+        GRIP_INFO[side] = (hand.matrix_local.inverted() @ centre,
+                           (hand.matrix_local.to_3x3().inverted() @ fw).normalized())
 
         for f in FINGERS:
-            first = bones.get(p + f + "1")
-            if not first:
+            chain = [bones.get(p + f + str(j)) for j in (1, 2, 3)]
+            if not all(chain):
                 continue
-            d1 = (first.matrix_local.to_3x3() @ Vector((0, 1, 0))).normalized()
-            swing = d1.rotation_difference(hd).to_matrix()           # close the spread
-            total = 0.0
-            for j, deg in enumerate(FIST, 1):
-                b = bones.get(p + f + str(j))
-                if not b:
-                    break
-                total += deg
-                curl = Quaternion(curl_axis, math.radians(total)).to_matrix()
-                posed = curl @ swing @ b.matrix_local.to_3x3()
+            d1 = (chain[0].matrix_local.to_3x3() @ Vector((0, 1, 0))).normalized()
+            swing = d1.rotation_difference(hd).to_matrix()
+            rests = [swing @ b.matrix_local.to_3x3() for b in chain]
+            dirs = [(r @ Vector((0, 1, 0))).normalized() for r in rests]
+            lens = [b.length for b in chain]
+
+            def joints(angles):
+                pt, tot, out = chain[0].head_local.copy(), 0.0, []
+                for a, d, L in zip(angles, dirs, lens):
+                    tot += a
+                    pt = pt + Quaternion(curl_axis, math.radians(tot)) @ d * L
+                    out.append(pt)
+                return out
+
+            best = None
+            for angles in itertools.product(range(0, 101, 5), repeat=3):
+                err = sum((_axis_dist(q, centre, fw) - want) ** 2 for q in joints(angles))
+                if best is None or err < best[0]:
+                    best = (err, angles)
+            tot = 0.0
+            for b, r, a in zip(chain, rests, best[1]):
+                tot += a
+                posed = Quaternion(curl_axis, math.radians(tot)).to_matrix() @ r
                 pose[b.name] = local_rot(b, posed, posed_of).to_euler("XYZ")
                 posed_of[b.name] = posed
-
-        across = (palm * THUMB_MIX - fw).normalized()  # thumb lies over the fingers, toward the pinky
-        for j, deg in enumerate(THUMB, 1):
-            b = bones.get(p + "Thumb" + str(j))
-            if not b:
-                continue
-            rest = b.matrix_local.to_3x3()
-            d = (rest @ Vector((0, 1, 0))).normalized()
-            axis = d.cross(across)
-            if axis.length > 1e-6:
-                local = (rest.inverted() @ axis.normalized()).normalized()
-                pose[b.name] = Quaternion(local, math.radians(deg)).to_euler("XYZ")
+            print("GRIP", side, f, best[1])
     return pose
 
 
-def fist_hands(rig, actions):
-    """Replace finger motion in every action with a constant closed fist."""
+def _fit_thumbs(rig, pose):
+    """Search thumb bends so the thumb wraps the handle opposite the fingers."""
+    import itertools
+    from mathutils import Quaternion
+    bones, pbs = rig.data.bones, rig.pose.bones
+    want = GRIP_RADIUS + FINGER_RADIUS
+    for side, sg in (("Left", 1.0), ("Right", -1.0)):
+        p = "mixamorig:" + side + "Hand"
+        frame = _grip_frame(bones, p, sg)
+        names = [p + "Thumb%d" % j for j in (1, 2, 3)]
+        if not frame or not all(n in bones for n in names):
+            continue
+        hand, hd, fw, palm, centre = frame
+        idx2 = pbs[p + "Index2"]
+        best = None
+        for t1, t2, t3, mix in itertools.product((0, 15, 30, 45), (0, 15, 30, 45), (0, 15, 30, 45),
+                                                (-0.5, 0.0, 0.5, 1.0)):
+            across = (palm * mix - fw).normalized()
+            for n, deg in zip(names, (t1, t2, t3)):
+                b = bones[n]
+                rest = b.matrix_local.to_3x3()
+                d = (rest @ Vector((0, 1, 0))).normalized()
+                axis = d.cross(across)
+                local = (rest.inverted() @ axis.normalized()).normalized() if axis.length > 1e-6 else Vector((1, 0, 0))
+                pbs[n].rotation_mode = "XYZ"
+                pbs[n].rotation_euler = Quaternion(local, math.radians(deg)).to_euler("XYZ")
+            bpy.context.view_layer.update()
+            pts = [pbs[names[1]].head, pbs[names[2]].head, pbs[names[2]].tail]
+            err = sum((_axis_dist(q, centre, fw) - want) ** 2 for q in pts)
+            err += 0.3 * (pbs[names[2]].tail - idx2.head).length ** 2      # thumb tip meets the index
+            if best is None or err < best[0]:
+                best = (err, [pbs[n].rotation_euler.copy() for n in names], (t1, t2, t3, mix))
+        for n, e in zip(names, best[1]):
+            pose[n] = e
+        print("GRIP", side, "Thumb", best[2])
+    return pose
+
+
+def grip_pose(rig):
+    """Grip pose for both hands, evaluated on a clean rest pose."""
+    if rig.animation_data:
+        rig.animation_data.action = None
+    for pb in rig.pose.bones:            # clean rest pose; rotation modes untouched
+        pb.rotation_quaternion = (1, 0, 0, 0)
+        pb.rotation_euler = (0, 0, 0)
+        pb.location = (0, 0, 0)
     pose = _fist_pose(rig)
+    for pb in rig.pose.bones:
+        if pb.name in pose:
+            pb.rotation_mode = "XYZ"     # finger bones only
+            pb.rotation_euler = pose[pb.name]
+    return _fit_thumbs(rig, pose)
+
+
+def add_grip_probes(rig):
+    """Debug only: a rod of GRIP_RADIUS along each grip axis, skinned to the hand."""
+    for side, (pt, ax) in GRIP_INFO.items():
+        hand = rig.data.bones["mixamorig:%sHand" % side]
+        bpy.ops.mesh.primitive_cylinder_add(radius=GRIP_RADIUS, depth=0.16, vertices=16)
+        rod = bpy.context.active_object
+        rod.name = "grip_probe_" + side
+        m = hand.matrix_local
+        rod.matrix_world = rig.matrix_world @ m @ ax.to_track_quat("Z", "Y").to_matrix().to_4x4()
+        rod.matrix_world.translation = rig.matrix_world @ (m @ Vector(pt))
+        vg = rod.vertex_groups.new(name=hand.name)
+        vg.add(list(range(len(rod.data.vertices))), 1.0, "REPLACE")
+        rod.parent = rig
+        rod.matrix_parent_inverse = rig.matrix_world.inverted()
+        rod.modifiers.new("Armature", "ARMATURE").object = rig
+
+
+def fist_hands(rig, actions):
+    """Replace finger motion in every action with the constant grip pose."""
+    pose = grip_pose(rig)
     fingers = [pb for pb in rig.pose.bones if pb.name in pose]
     rig.animation_data_create()
     for act in actions:
@@ -326,6 +420,8 @@ def main():
 
     if anims:
         bake_animations(rig, anims)
+    if os.environ.get("GRIP_PROBE"):    # debug: a handle-sized rod in each grip
+        add_grip_probes(rig)
     character = [rig] + [o for o in rig.children if o.type == "MESH"]
     export_glb(out, character, animations=bool(anims))
 

@@ -62,6 +62,19 @@ blender -b --factory-startup -P tools/blender/build_character.py -- \
 Space: next animation. I: cycle the items in `assets/characters/items/`
 (each replaces the worn mesh of the same slot).
 
+## Hands
+
+Every clip gets one fixed hand shape, set in `tools/blender/build_character.py`:
+a relaxed grip around an invisible handle about 3.2 cm across (`GRIP_RADIUS`). A
+sword, knife or pistol handle placed along that axis fits without touching the
+fingers. The handle runs diagonally along the knuckle line, like a real grip.
+Finger angles are found by search, so changing `GRIP_RADIUS` and rebuilding is
+the whole adjustment. Clips listed in `THUMB_UP_CLIPS` (the run) also turn the
+forearms so the hands stand thumb-up.
+
+To see the handle, build with `GRIP_PROBE=1` set and an output path outside the
+repo: each hand gets a white test rod. Never commit a probe build.
+
 ## Equipment slots (shop items)
 
 Slots: **head** (hats, hair), **upper** (tops), **lower** (pants), **feet**
