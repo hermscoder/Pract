@@ -59,6 +59,10 @@ blender -b --factory-startup -P tools/blender/build_character.py -- \
 ./tools/view.sh assets/characters/runner_f.glb
 ```
 
+Characters: `runner_f` (lean, ponytail) and `fighter_f` (a clone of runner_f
+with a fuller figure, rounder face, long loose brown hair, thicker brows).
+Build fighter_f the same way with `human.fighter_f.json` -> `fighter_f.glb`.
+
 Space: next animation. I: cycle the items in `assets/characters/items/`
 (each replaces the worn mesh of the same slot).
 
