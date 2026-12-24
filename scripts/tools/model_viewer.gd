@@ -248,10 +248,12 @@ func _equip_next() -> void:
 func _refresh_status() -> void:
 	var lines := _status
 	if not _anim_names.is_empty():
-		lines += "\nanimation: %s  (Space: next of %d)" % [_anim_names[_anim_i], _anim_names.size()]
+		lines += "\nSpace: switch animation (%s)   now: %s" % [" / ".join(_anim_names), _anim_names[_anim_i]]
 	if not _items.is_empty():
-		var item := "worn" if _item_i < 0 else _items[_item_i].get_file()
-		lines += "\nitem: %s  (I: cycle %d items)" % [item, _items.size()]
+		var names: PackedStringArray = ["as worn"]
+		for path in _items:
+			names.append(path.get_file().get_basename())
+		lines += "\nI: swap items (%s)   now: %s" % [" / ".join(names), names[_item_i + 1]]
 	_set_status(lines)
 
 

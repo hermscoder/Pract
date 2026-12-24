@@ -61,6 +61,69 @@ def select_only(objs):
     bpy.context.view_layer.objects.active = objs[0]
 
 
+# Closed fists: curl (degrees about each finger bone's local X) per joint. Hands
+# are not a focus, and a fixed fist reads better than procedural fingers.
+FIST = {"1": -70.0, "2": -95.0, "3": -70.0}
+THUMB = {"1": (0.0, 0.0, 25.0), "2": (-35.0, 0.0, 0.0), "3": (-45.0, 0.0, 0.0)}
+FINGERS = ("Index", "Middle", "Ring", "Pinky")
+
+
+def _finger_rotation(bone_name):
+    """Euler (radians) for a finger bone in the fist pose, or None."""
+    import math
+    for side in ("Left", "Right"):
+        for f in FINGERS:
+            for j, deg in FIST.items():
+                if bone_name == "mixamorig:%sHand%s%s" % (side, f, j):
+                    return (math.radians(deg), 0.0, 0.0)
+        for j, (x, y, z) in THUMB.items():
+            if bone_name == "mixamorig:%sHandThumb%s" % (side, j):
+                sz = -1.0 if side == "Right" else 1.0
+                return (math.radians(x), math.radians(y), math.radians(z) * sz)
+    return None
+
+
+def fist_hands(rig, actions):
+    """Replace finger motion in every action with a constant closed fist."""
+    fingers = [pb for pb in rig.pose.bones if _finger_rotation(pb.name) is not None]
+    rig.animation_data_create()
+    for act in actions:
+        rig.animation_data.action = act
+        start, end = act.frame_range
+        for pb in fingers:
+            pb.rotation_mode = "XYZ"
+            pb.rotation_euler = _finger_rotation(pb.name)
+            path = 'pose.bones["%s"]' % pb.name
+            for fc in [fc for fc in _fcurves(act) if fc.data_path.startswith(path)]:
+                _remove_fcurve(act, fc)
+            for frame in (start, end):
+                pb.keyframe_insert("rotation_euler", frame=frame, group=pb.name)
+    rig.animation_data.action = None
+
+
+def _fcurves(act):
+    if hasattr(act, "fcurves"):
+        return list(act.fcurves)
+    out = []                                  # Blender 4.4+ layered actions
+    for layer in act.layers:
+        for strip in layer.strips:
+            for bag in strip.channelbags:
+                out.extend(bag.fcurves)
+    return out
+
+
+def _remove_fcurve(act, fc):
+    if hasattr(act, "fcurves"):
+        act.fcurves.remove(fc)
+        return
+    for layer in act.layers:
+        for strip in layer.strips:
+            for bag in strip.channelbags:
+                if fc in list(bag.fcurves):
+                    bag.fcurves.remove(fc)
+                    return
+
+
 def bake_animations(rig, anims):
     """Bake Moveset Free clips onto the rig; keep only the requested ones, renamed."""
     select_only([rig])
@@ -84,6 +147,7 @@ def bake_animations(rig, anims):
         if act not in keep:
             bpy.data.actions.remove(act)
     rig.animation_data.action = None
+    fist_hands(rig, keep)
     print("ANIMATIONS", sorted(a.name for a in keep))
 
 
