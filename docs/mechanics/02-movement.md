@@ -97,9 +97,12 @@ Jump → **dash into the wall** → **Space** (wall bounce, a backflip off it) �
 about 4 m. A dash that hits a wall head-on in the air **stops at the wall**, so
 a jump pressed on contact bounces at once. Sliding along a wall keeps the
 dash. With a gun out, clicking just fires: only the sword's air slash cancels
-the flip.
+the flip. A slash that started up to 0.2 s **before** the flip (Space and click
+on the same frame, or a click while the dash is still flying you to the wall)
+cancels it too. Playtest key log showed both cases leaving the flip uncancelled.
 - Acceptance:
   - [x] Two cycles, each flip cancelled, each one higher (automated)
+  - [x] Same-frame and click-first-by-0.07 s both cancel; a 0.3 s old slash doesn't (automated)
   - [ ] Playtest
 
 ## Item 6: Wall jump (bounce) · `done`

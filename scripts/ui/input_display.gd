@@ -20,6 +20,7 @@ var player: Player
 var _held: Label
 var _log: RichTextLabel
 var _entries: Array[String] = []
+var _down := {}
 var _burst_start := -INF
 var _last_entry := -INF
 
@@ -50,17 +51,21 @@ func _ready() -> void:
 		player.state_changed.connect(_on_state)
 		player.wall_flipped.connect(_on_flip)
 		player.combat.action_started.connect(_on_action)
+		player.wall_flip_cancelled.connect(_add.bind("▶ flip cancelled", Color.ORANGE))
 
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_inputs"):
 		visible = not visible
 		return
-	if event.is_echo() or not event.is_pressed():
+	if event.is_echo():
 		return
 	for k: Array in KEYS:
 		if event.is_action_pressed(k[0]):
+			_down[k[0]] = true
 			_add(k[1], Color.WHITE)
+		elif event.is_action_released(k[0]):
+			_down[k[0]] = false
 
 
 func _process(_delta: float) -> void:
@@ -68,7 +73,7 @@ func _process(_delta: float) -> void:
 		return
 	var held: PackedStringArray = []
 	for k: Array in KEYS:
-		if Input.is_action_pressed(k[0]):
+		if _down.get(k[0], false):
 			held.append(k[1])
 	_held.text = " ".join(held) if not held.is_empty() else " "
 	_log.text = "\n".join(_entries)

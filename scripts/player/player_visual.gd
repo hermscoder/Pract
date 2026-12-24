@@ -62,7 +62,7 @@ func _ready() -> void:
 	player.state_changed.connect(_on_state_changed)
 	player.combat.shot_fired.connect(_on_shot_fired)
 	player.combat.action_started.connect(func(_a: StringName) -> void: _restart_anim = true)
-	player.combat.action_started.connect(_on_action_started)
+	player.wall_flip_cancelled.connect(_on_flip_cancelled)
 	if model_scene == null:
 		for path: String in MODEL_PATHS:
 			if ResourceLoader.exists(path):
@@ -279,10 +279,9 @@ func _on_shot_fired(from: Vector3, to: Vector3, hit: bool) -> void:
 	get_tree().create_timer(0.08).timeout.connect(line.queue_free)
 
 
-## (ref) An air slash cancels a wall jump-off flip.
-func _on_action_started(a: StringName) -> void:
-	if (a == &"jump_slash" or a == &"air_massive") and _flip_t >= 0.0 \
-			and _flip_len != player.current_dash_duration():
+## (ref) An air slash cancels a wall jump-off flip (not a gun roll).
+func _on_flip_cancelled() -> void:
+	if _flip_t >= 0.0 and _flip_len != player.current_dash_duration():
 		_flip_t = -1.0
 		_flip_anim = &""
 

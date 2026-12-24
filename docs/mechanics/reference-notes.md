@@ -150,3 +150,7 @@ and you're guarding part of the time.
   buffer). Reference: the guard stays on until its lowering animation
   finishes, and a new slash is refused meanwhile (Pract `guard_end` 0.20 s).
 - Air K-style: one jump → slash + dash → guard cycle per jump (0.74 s).
+- Jump during a ground sword slash: does nothing until the slash ends, then the
+  0.3 s jump buffer fires it (a wall walk if facing a wall). The character is
+  held in place during the slash. A slash in the air ends a wall walk with no
+  backflip, so the climb stops short ("goes up a bit"). Pract does the same.

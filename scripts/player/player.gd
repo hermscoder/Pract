@@ -9,6 +9,8 @@ extends CharacterBody3D
 signal state_changed(new_state: State)
 ## Emitted when leaving a wall with a jump, so the visual can flip.
 signal wall_flipped(kind: WallFlip)
+## A wall flip was cut short (an air slash): its animation stops.
+signal wall_flip_cancelled
 
 enum State { GROUND, AIR, WALL_RUN, WALL_WALK, DASH, WALL_STAND }
 enum WallFlip { SIDE, BACK, POP, BOUNCE }
@@ -108,6 +110,8 @@ enum WallFlip { SIDE, BACK, POP, BOUNCE }
 
 @export_group("Wall bounce (air)")
 ## Jump within this long of touching a wall in the air.
+## An air slash this recent (s) still cancels a wall flip that starts after it.
+@export var flip_slash_grace := 0.2
 @export var wall_bounce_window := 0.2
 @export var wall_bounce_cooldown := 0.5
 @export var wall_bounce_min_height := 0.3
@@ -376,9 +380,22 @@ func _state_air(delta: float) -> void:
 ## An air slash ends a wall jump-off flip (no speed change) and allows
 ## tumbling again. After a wall-walk backflip it also readies a wall stand.
 func cancel_wall_flip() -> void:
-	if wall_jump_lock and _last_flip_from_walk:
+	if not wall_jump_lock:
+		return
+	if _last_flip_from_walk:
 		climb_ready = true
 	wall_jump_lock = false
+	wall_flip_cancelled.emit()
+
+
+## Playtest (key log): Space and the click on the same frame, or a click while
+## the dash is still carrying you to the wall, start the slash a few frames
+## BEFORE the flip. The player meant "flip, then slash", so a slash that began
+## at most `flip_slash_grace` ago cancels the new flip as if pressed after it.
+func _slash_cancels_new_flip() -> void:
+	var a := combat.action
+	if (a == &"jump_slash" or a == &"air_massive") and combat.action_time <= flip_slash_grace:
+		cancel_wall_flip()
 
 
 func _wall_ahead() -> Dictionary:
@@ -590,6 +607,7 @@ func _wall_jump_off(reached_top := false) -> void:
 	_last_flip_from_walk = state == State.WALL_WALK
 	_set_state(State.AIR)
 	wall_flipped.emit(kind)
+	_slash_cancels_new_flip()
 
 
 func _try_wall_bounce() -> bool:
@@ -613,6 +631,7 @@ func _try_wall_bounce() -> bool:
 	_last_flip_from_walk = false
 	_set_state(State.AIR)
 	wall_flipped.emit(WallFlip.BOUNCE)
+	_slash_cancels_new_flip()
 	return true
 
 

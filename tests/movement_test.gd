@@ -308,6 +308,52 @@ func _run() -> void:
 	_check(heights[1] > heights[0] + 2.5, "dash climb: each cycle climbs (%s)" % [heights])
 	await _wait_for_state(Player.State.GROUND, 4.0)
 
+	# Key log (playtest): the click lands a few frames BEFORE the bounce: same
+	# frame (slash processed first), or click first while still flying at the
+	# wall. Either way the slash must cancel the flip. A slash long before the
+	# bounce doesn't: that flip plays.
+	for case in [["same frame", 0.0, true], ["click 0.07 s first", 0.07, true]]:
+		player.rotation.y = 0.0
+		player.teleport(Vector3(0, 0.05, -57.0))
+		await _secs(0.3)
+		await _tap("jump")
+		await _secs(0.1)
+		Input.action_press("move_forward")
+		await _tap("dash")
+		await _secs(0.3)
+		if case[1] == 0.0:
+			_send("attack", true)
+			_send("jump", true)
+			await physics_frame
+			_send("attack", false)
+			_send("jump", false)
+		else:
+			await _tap("attack")
+			await _secs(case[1])
+			await _tap("jump")
+		await _secs(0.05)
+		var bounced: bool = player._clock - player._last_bounce_time < 0.2
+		var flip_gone: bool = not player.wall_jump_lock and player.visual._flip_t < 0.0
+		_check(bounced and flip_gone == case[2], "slash then bounce, %s: bounced %s, flip cancelled %s" % [case[0], bounced, flip_gone])
+		Input.action_release("move_forward")
+		await _wait_for_state(Player.State.GROUND, 4.0)
+
+	# Control: a slash 0.3 s old (past the 0.2 s grace) leaves the flip alone.
+	player.teleport(Vector3(0, 0.05, -58.9))
+	await _secs(0.3)
+	await _tap("jump")
+	await _secs(0.1)
+	await _tap("attack")
+	await _secs(0.3)
+	player.velocity.z = -6.0
+	await _secs(0.05)
+	await _tap("jump")
+	await _secs(0.05)
+	var old_bounced: bool = player._clock - player._last_bounce_time < 0.2
+	_check(old_bounced and player.wall_jump_lock and player.visual._flip_t >= 0.0,
+		"slash 0.3 s before the bounce: the flip plays (bounced %s, lock %s)" % [old_bounced, player.wall_jump_lock])
+	await _wait_for_state(Player.State.GROUND, 4.0)
+
 	# Without the slash, the flip plays out: no wall stand, you fall back down.
 	player.teleport(Vector3(0, 0.05, -57.0))
 	await _secs(0.167)
