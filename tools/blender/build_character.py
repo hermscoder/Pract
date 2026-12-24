@@ -562,12 +562,15 @@ def sword_walk(rig, act):
 #   twist deg the torso turns toward the free side (+) or the sword side (-)
 #   lean  deg forward; crouch m the hips sink; head = share of the twist the head undoes
 #   feet  {"Left"/"Right": (out, up, forward) m from the rest ankle}; air = feet not planted
+#   idle  1 = the sword idle's own pose (blended per bone), so a clip can start or
+#         end exactly on it; the combo hits chain end pose -> start pose (S1_END...)
 # Times are in seconds (keyed at the scene's frame rate); the game retimes each clip to its gameplay
 # length, so the key on the hit time (ANIMATION_CONTRACT.md) is the contact pose.
 READY = {"hand": (0.30, -0.37, 0.12), "blade": (0.55, -0.55, 0.6), "palm": (0, -1, 0),
          "elbow": (0.6, -0.3, -0.8), "free": (0.22, -0.30, 0.10), "twist": 0.0, "lean": 5.0,
-         "crouch": 0.035, "head": 0.4,
+         "crouch": 0.035, "head": 0.4, "idle": 0.0,
          "feet": {"Left": (0.06, 0.0, 0.0), "Right": (0.06, 0.0, 0.0)}}
+IDLE = {"idle": 1.0}                        # exactly the sword idle's first frame
 LUNGE = {"Left": (0.10, 0.0, 0.16), "Right": (0.10, 0.0, -0.14)}     # left foot forward
 WIDE = {"Left": (0.18, 0.0, 0.12), "Right": (0.16, 0.0, -0.16)}
 TUCK = {"Left": (0.02, 0.42, 0.22), "Right": (0.04, 0.22, -0.22)}    # air: left knee up
@@ -585,7 +588,7 @@ S4_END = {"hand": (-0.42, -0.18, 0.22), "blade": (-0.9, -0.25, -0.3), "palm": (0
           "crouch": 0.13, "feet": WIDE}
 SWORD_CLIPS = {
     # Diagonal cut: raise on the right, cut down across to the left, crouching.
-    "slash1": [(0.0, {}),
+    "slash1": [(0.0, IDLE),
                (0.05, {"hand": (0.26, 0.30, 0.02), "blade": (0.1, 0.8, -0.5), "palm": (-1, 0, 0),
                        "elbow": (0.9, 0.2, -0.3), "twist": -18, "crouch": 0.05, "feet": LUNGE}),
                (0.10, {"hand": (0.02, 0.02, 0.42), "blade": (-0.55, -0.35, 0.75), "palm": (0, -0.3, -1),
@@ -617,28 +620,30 @@ SWORD_CLIPS = {
                      (0.14, {"hand": (0.06, 0.45, 0.04), "blade": (-0.9, 0.05, -0.35), "palm": (0, 1, 0),
                              "elbow": (0.8, 0.5, -0.2), "free": (0.25, -0.2, 0.1), "twist": 5,
                              "crouch": 0.05}),
-                     (0.30, {})],
+                     (0.30, IDLE)],
     # Air slash (from the click): raised, wide horizontal sweep with the torso
     # twisting round to the left and the left knee tucked, a held follow-through
     # with the arms spread, a finishing overhead diagonal, then back to ready.
-    "jump_slash": [(0.0, {"hand": (0.26, 0.36, 0.0), "blade": (0.05, 1.0, -0.2), "palm": (-1, 0, 0),
+    "jump_slash": [(0.0, {"hand": (0.26, 0.36, 0.0), "blade": (0.05, 1.0, -0.2),
                           "elbow": (0.9, 0.2, -0.3), "twist": -15, "feet": TUCK, "air": 1}),
-                   (0.07, {"hand": (0.34, 0.06, 0.34), "blade": (0.5, 0.05, 0.85), "palm": (0, 1, 0),
+                   (0.07, {"hand": (0.34, 0.06, 0.34), "blade": (0.5, 0.05, 0.85),
                            "elbow": (0.8, -0.3, -0.4), "twist": -5, "feet": TUCK, "air": 1}),
-                   (0.16, {"hand": (0.0, 0.06, 0.50), "blade": (-0.6, 0.0, 0.8), "palm": (0, 1, 0),
-                           "elbow": (0.4, -0.7, -0.4), "twist": 30, "feet": TUCK, "air": 1}),
-                   (0.25, {"hand": (-0.46, 0.10, 0.16), "blade": (-0.9, 0.05, -0.4), "palm": (0, 1, 0),
-                           "elbow": (0.2, -0.7, -0.6), "free": (0.46, 0.12, -0.05), "twist": 80,
-                           "head": 0.2, "feet": TUCK, "air": 1}),
-                   (0.46, {"hand": (-0.44, 0.12, 0.14), "blade": (-0.9, 0.1, -0.4), "palm": (0, 1, 0),
-                           "elbow": (0.2, -0.7, -0.6), "free": (0.46, 0.14, -0.05), "twist": 75,
-                           "head": 0.2, "feet": TUCK, "air": 1}),
-                   (0.52, {"hand": (0.06, 0.46, 0.10), "blade": (0.45, 0.75, -0.35), "palm": (0, -0.3, 1),
-                           "elbow": (0.8, 0.5, -0.2), "twist": 20, "feet": TUCK, "air": 1}),
-                   (0.57, {"hand": (0.26, -0.15, 0.36), "blade": (0.5, -0.6, 0.6), "palm": (0, -1, 0),
+                   (0.16, {"hand": (0.06, 0.06, 0.50), "blade": (-0.6, 0.0, 0.8),
+                           "elbow": (0.4, -0.7, -0.4), "twist": 35, "feet": TUCK, "air": 1}),
+                   # The torso follows the sword round; the hand stays in front of the chest.
+                   (0.25, {"hand": (-0.16, 0.10, 0.44), "blade": (-0.95, 0.05, 0.15),
+                           "elbow": (0.3, -0.7, -0.3), "free": (0.42, 0.12, -0.10), "twist": 90,
+                           "head": 0.3, "feet": TUCK, "air": 1}),
+                   (0.46, {"hand": (-0.14, 0.12, 0.42), "blade": (-0.95, 0.1, 0.15),
+                           "elbow": (0.3, -0.7, -0.3), "free": (0.42, 0.14, -0.10), "twist": 85,
+                           "head": 0.3, "feet": TUCK, "air": 1}),
+                   (0.52, {"hand": (0.06, 0.44, 0.16), "blade": (0.45, 0.75, -0.35),
+                           "elbow": (0.8, 0.5, -0.2), "twist": 30, "feet": TUCK, "air": 1}),
+                   (0.57, {"hand": (0.26, -0.15, 0.36), "blade": (0.5, -0.6, 0.6),
                            "elbow": (0.7, -0.5, -0.4), "twist": 0, "air": 1}),
                    (0.60, {})],
 }
+TORSO_RADIUS = 0.15                         # m: body capsule the sword arm stays out of
 SLASH_WRIST_MAX_DEG = 45.0                  # sharper wrist than the idle's for cuts
 
 
@@ -663,7 +668,13 @@ def _pose_at(keys, t):
     return dict(p, air=p.get("air", 0))
 
 
-def _blade_pole(upper, lower, target, blade, hint):
+def _seg_dist(p, a, b):
+    ab = b - a
+    k = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
+    return (p - (a + ab * k)).length
+
+
+def _blade_pole(upper, lower, target, blade, hint, torso=None):
     """Elbow pole for a sword arm: of the elbow positions that reach `target`, the
     one whose forearm is most nearly at right angles to the blade (a fist holds the
     blade across the forearm), leaning toward `hint`."""
@@ -682,6 +693,10 @@ def _blade_pole(upper, lower, target, blade, hint):
         E = S + u * x + n * r
         fore = (S + u * d - E).normalized()
         score = abs(fore.dot(blade)) + 0.35 * (1 - math.cos(ang))
+        if torso:                                       # elbow / forearm inside the body
+            ta, tb, rad = torso
+            for q in (E, (E + S + u * d) * 0.5):
+                score += 4.0 * max(0.0, rad - _seg_dist(q, ta, tb)) / rad
         if best is None or score < best:
             best, pole = score, n
     return pole
@@ -726,14 +741,14 @@ def sword_clips(rig, idle_act):
     spines = [pbs["mixamorig:%s" % n] for n in ("Spine", "Spine1", "Spine2")]
     hips = pbs["mixamorig:Hips"]
     fps = scene.render.fps / scene.render.fps_base             # glTF times = frame / scene fps
-    made = []
+    made, snap, last = [], {}, {}
     for name, keys in SWORD_CLIPS.items():
         act = bpy.data.actions.new(name)
         act.use_fake_user = True
         rig.animation_data.action = act
         n = int(round(keys[-1][0] * fps))
         for f in range(n + 1):
-            P = _pose_at(keys, f / fps)
+            P = _pose_at(keys, keys[-1][0] if f == n else f / fps)   # last frame = last key exactly
             for pb in pbs:
                 pb.rotation_quaternion, pb.location = base[pb.name][0].copy(), base[pb.name][1].copy()
             bpy.context.view_layer.update()
@@ -774,7 +789,15 @@ def sword_clips(rig, idle_act):
             _two_bone(arm, fore, place(P["free"], fo_), tw @ (fo_ * 0.5 - up * 0.5 - fwd * 0.5))
             arm, fore, hand = (pbs["mixamorig:%s%s" % (SWORD_SIDE, x)] for x in ("Arm", "ForeArm", "Hand"))
             target = place(P["hand"], o)
-            _two_bone(arm, fore, target, _blade_pole(arm, fore, target, dirn(P["blade"], o), dirn(P["elbow"], o)))
+            torso = (pbs["mixamorig:Hips"].head.copy(), pbs["mixamorig:Neck"].head.copy(), TORSO_RADIUS)
+            dist = _seg_dist(target, torso[0], torso[1])
+            if dist < TORSO_RADIUS + 0.04:                  # keep the wrist out of the body
+                axis = (torso[1] - torso[0]).normalized()
+                rel = target - torso[0]
+                radial = (rel - axis * rel.dot(axis)).normalized()
+                target = target + radial * (TORSO_RADIUS + 0.04 - dist)
+            _two_bone(arm, fore, target,
+                      _blade_pole(arm, fore, target, dirn(P["blade"], o), dirn(P["elbow"], o), torso))
             _natural_wrist(fore, hand, _blade_hand(fore, hand, g_axis, dirn(P["blade"], o)),
                            SLASH_WRIST_MAX_DEG)
             if os.environ.get("SWORD_DIAG") and any(abs(f / fps - kt) < 0.5 / fps for kt, _ in keys):
@@ -784,11 +807,35 @@ def sword_clips(rig, idle_act):
                 print("DIAG %s t=%.2f blade_err=%.0f chest_turn=%.0f (want %.0f)" % (
                     name, f / fps, math.degrees(got.angle(dirn(P["blade"], o))),
                     math.degrees(math.atan2(cf.dot(left), cf.dot(fwd))), P["twist"]))
+            if P["idle"] > 1e-4:                            # blend toward the idle's own pose
+                for pb in pbs:
+                    q0, l0 = base[pb.name]
+                    pb.rotation_quaternion = pb.rotation_quaternion.slerp(q0, P["idle"])
+                    pb.location = pb.location.lerp(l0, P["idle"])
+                bpy.context.view_layer.update()
+            if os.environ.get("SWORD_DIAG") and any(abs(f / fps - kt) < 0.5 / fps for kt, _ in keys):
+                w, e = fore.tail, fore.head
+                print("DIAG %s t=%.2f torso_clear wrist=%.3f elbow=%.3f forearm=%.3f" % (
+                    name, f / fps, _seg_dist(w, *torso[:2]) - TORSO_RADIUS,
+                    _seg_dist(e, *torso[:2]) - TORSO_RADIUS, _seg_dist((w + e) * 0.5, *torso[:2]) - TORSO_RADIUS))
             for pb in pbs:
                 pb.keyframe_insert("rotation_quaternion", frame=f, group=pb.name)
             hips.keyframe_insert("location", frame=f, group=hips.name)
+            snap[(name, f)] = [pb.rotation_quaternion.copy() for pb in pbs]
         made.append(act)
+        last[name] = n
         print("SWORD_CLIP", name, "frames", n + 1)
+    # Joins must be seamless: idle -> slash1, slash N end -> slash N+1 start, return -> idle.
+    def gap(qa, qb):
+        return max(math.degrees(a.rotation_difference(b).angle) for a, b in zip(qa, qb))
+    idle_q = [base[pb.name][0] for pb in pbs]
+    joins = [("idle>slash1", idle_q, snap[("slash1", 0)]),
+             ("slash_return>idle", snap[("slash_return", last["slash_return"])], idle_q)]
+    for i in (1, 2, 3):
+        a, b = "slash%d" % i, "slash%d" % (i + 1)
+        joins.append(("%s>%s" % (a, b), snap[(a, last[a])], snap[(b, 0)]))
+    for label, qa, qb in joins:
+        print("SWORD_JOIN %s max bone gap %.2f deg" % (label, gap(qa, qb)))
     rig.animation_data.action = None
     return made
 

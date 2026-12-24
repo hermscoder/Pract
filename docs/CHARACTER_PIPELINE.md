@@ -92,7 +92,12 @@ blade's direction relative to the chest, the torso twist, lean, crouch, the
 free hand and the feet (planted, or tucked in the air). The elbow is chosen so
 the forearm crosses the blade, and the hand turns the least it can to point
 the blade (forearm first, then a wrist bend up to 45 degrees), so the palm
-follows from the grip. The game retimes each clip to its gameplay length; the
+follows from the grip. The elbow and wrist stay out of a torso capsule
+(`TORSO_RADIUS`). Joins are exact: `slash1` starts on the sword idle's own
+pose (an `idle` key weight), each combo hit starts on the previous hit's end
+pose (`S1_END`...), and `slash_return` (the recovery the game plays when you
+stop clicking, after any hit) ends on the idle pose; the build prints
+`SWORD_JOIN` gaps. The game retimes each clip to its gameplay length; the
 hit-time key is the contact pose. `SWORD_DIAG=1` prints blade error and chest
 turn per key. Check a frame with `view.sh <glb> anim=slash1 at=0.1` (frozen,
 ignores keys).
