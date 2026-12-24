@@ -109,9 +109,11 @@ Grips: the sword jumps (`jump_up`, `fall`) key `arm_idle: 1`, so the sword arm,
 hand and fingers are exactly the idle's. Gun clips give `handle` (where the grip's top, toward the receiver, points) as
 well as the barrel; `_arm_pose` tries elbows around the shoulder-wrist axis
 (from rest, warm-started from the last frame) until the wrist (up to 70° for a
-gun) lands the hand. The gun is two-handed (`two: 1`, footage): upright beside
-the right shoulder, the free fist on the pump at `GUN_PUMP` in the grip frame
-(from shotgun.sculta). Only the rolls are one-handed. `idle_gun` / `run_gun` are
+gun) lands the hand; an optional elbow preference keeps the pump elbow tucked
+down by the body. The gun is two-handed (`two: 1`): level at the hip, ready to
+fire, stock under the right arm, the free fist palm-up on the pump at
+`GUN_PUMP` in the grip frame (from shotgun.sculta). Only the rolls are
+one-handed. In the air the feet follow the shins with pointed toes. `idle_gun` / `run_gun` are
 the sword idle and walk with `GUN_UP`'s hold on every frame. The build prints
 `GUN_DIAG` (barrel/handle error, pump gap).
 Gun rolls (`roll_forward/back/left/right`, 0.75 s) add whole-body keys:

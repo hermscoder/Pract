@@ -661,21 +661,23 @@ SWORD_CLIPS = {
                            "elbow": (0.7, -0.5, -0.4), "twist": 0, "air": 1}),
                    (0.60, {})],
 }
+AIR_TOE_POINT_DEG = 30.0                    # in the air the toes point past the shin's rest angle
 TORSO_RADIUS = 0.15                         # m: body capsule the sword arm stays out of
 # Jumps (footage, camera behind): an upright air pose held from take-off to
 # landing; one leg hangs nearly straight, the right knee bends with the foot
 # kicked up behind. With the sword the arm stays low and out, blade leaning
 # down and back; with the shotgun it is held straight up at the right shoulder.
 # Clips ending in _gun aim the gun's barrel (grip X) instead of the blade.
-GUN_HANDLE = (0.1, 0.0, -1.0)               # grip top toward the chest: the pistol grip points ahead
+GUN_HANDLE = (0.0, 1.0, 0.0)                # grip top (receiver) up: the gun sits upright, level
 AIR = {"Left": (0.03, 0.06, 0.06), "Right": (0.05, 0.30, -0.24)}
 AIR2 = {"Left": (0.03, 0.02, 0.10), "Right": (0.05, 0.26, -0.20)}
 AIR_SWORD = {"arm_idle": 1, "lean": 3, "feet": AIR, "air": 1}   # sword arm held as in the idle
-# Gun ready (footage): shotgun upright in front of the right chest, both hands,
-# the right fist on the grip at the lower chest, the left on the pump, muzzle
-# leaning forward, beside the right shoulder (not in front of the face).
-GUN_UP = {"hand": (0.17, -0.12, 0.27), "blade": (0.04, 1.0, 0.38), "handle": GUN_HANDLE,
-          "two": 1, "lean": 3}
+# Gun ready: two hands, held level at the hip, ready to fire: the right fist on
+# the grip beside the hip, forearm forward, the barrel straight ahead (a touch
+# in), the stock under the right arm, the left hand on the pump from below with
+# the elbow tucked down near the body.
+GUN_UP = {"hand": (0.17, -0.20, 0.16), "blade": (-0.25, -0.03, 1.0), "handle": GUN_HANDLE,
+          "two": 1, "lean": 4}
 AIR_GUN = dict(GUN_UP, feet=AIR, air=1)
 SWORD_CLIPS.update({
     "jump_up": [(0.0, dict(IDLE, arm_idle=1)), (0.18, AIR_SWORD), (0.36, AIR_SWORD)],
@@ -707,7 +709,7 @@ def _roll(axis, sign, dive):
             (0.40, dict(k, feet=TUCKED, drop=0.58, **{a: sign * 215})),
             (0.55, dict(k, feet=TUCKED, drop=0.40, **{a: sign * 310})),
             (0.65, dict(GUN_GROUND, crouch=0.14, **{a: sign * 360})),
-            (0.75, GUN_UP)]
+            (0.75, dict(GUN_UP, **{a: sign * 360}))]   # 360 = upright: no unwinding
 
 
 SWORD_CLIPS.update({
@@ -835,11 +837,13 @@ _POLE_CACHE = {}                            # arm -> last best elbow step (frame
 GUN_WRIST_MAX_DEG = 70.0                    # a gun grip bends the wrist back further than a cut
 
 
-def _arm_pose(arm, fore, hand, target, want, torso, steps=24, max_deg=GUN_WRIST_MAX_DEG):
+def _arm_pose(arm, fore, hand, target, want, torso, steps=24, max_deg=GUN_WRIST_MAX_DEG,
+              elbow=None, elbow_w=0.0):
     """Place an arm: wrist at `target`, hand as near the armature-space orientation
     `want` as the capped wrist allows. Elbows around the shoulder-wrist axis are
     tried from rest (no twist left over from the clip below) and the best kept,
-    with the elbow out of the body. Returns the remaining hand error (rad)."""
+    with the elbow out of the body; `elbow` (a direction, weight `elbow_w`) says
+    where the elbow should rather point. Returns the remaining hand error (rad)."""
     from mathutils import Quaternion
     sh = arm.head.copy()
     ax = (target - sh).normalized()
@@ -869,6 +873,9 @@ def _arm_pose(arm, fore, hand, target, want, torso, steps=24, max_deg=GUN_WRIST_
         err = hand.matrix.to_3x3().normalized().to_quaternion().rotation_difference(wq).angle
         clear = _seg_dist(fore.head, torso[0], torso[1]) - torso[2]
         err += max(0.0, 0.05 - clear) * 40
+        if elbow is not None:
+            mid = (arm.head + fore.tail) * 0.5
+            err += elbow_w * (1.0 - (fore.head - mid).normalized().dot(elbow))
         if best is None or err < best[0]:
             best = (err, pole, i)
 
@@ -908,11 +915,12 @@ def _free_on_pump(rig, pbs, torso, o, w):
     arm, fore, hand = (pbs["mixamorig:%s%s" % (free, x)] for x in ("Arm", "ForeArm", "Hand"))
     keep = {pb.name: _get_q(pb) for pb in (arm, fore, hand)}
     la, lp = _grip_axes_local(rig, free)
-    want = _aim_hand(fore, hand, la, gx, lp, (gy - o * 0.8).normalized())
+    want = _aim_hand(fore, hand, la, gx, lp, gy)          # palm up under the pump
     sg = 1.0 if free == "Left" else -1.0
     hb, _, _, _, centre = _grip_frame(rig.data.bones, "mixamorig:%sHand" % free, sg)
     c_local = hb.matrix_local.to_3x3().inverted() @ (centre - hb.head_local)
-    _arm_pose(arm, fore, hand, pump - want @ c_local, want, torso)
+    tuck = (Vector((0, 0, -1)) + o * 0.5).normalized()      # elbow down and in, close to the body
+    _arm_pose(arm, fore, hand, pump - want @ c_local, want, torso, elbow=tuck, elbow_w=1.5)
     if w < 1.0 - 1e-4:
         for pb in (arm, fore, hand):
             _set_q(pb, keep[pb.name].slerp(_get_q(pb), w))
@@ -922,7 +930,7 @@ def _free_on_pump(rig, pbs, torso, o, w):
 def sword_clips(rig, idle_act):
     """Make SWORD_CLIPS as new actions, on top of the first frame of `idle_act`
     (fists and fingers come from there). Every bone is keyed every frame."""
-    from mathutils import Matrix
+    from mathutils import Matrix, Quaternion
     scene, b, pbs = bpy.context.scene, rig.data.bones, rig.pose.bones
     up, fwd, left = _body_axes(rig)
     o = -left if SWORD_SIDE == "Right" else left                  # sword side
@@ -982,7 +990,17 @@ def sword_clips(rig, idle_act):
                 if P["air"] > 0:
                     tgt = M @ tgt
                 _two_bone(thigh, shin, tgt, fwd_ + so_[sd] * 0.2)
-                fm = (R @ feet_rot[sd]).to_4x4()
+                g3 = R @ feet_rot[sd]                     # standing: the idle's foot, flat
+                if P["air"] > 0:                          # air: the foot follows the shin, toe pointed
+                    _set_q(foot, Quaternion())
+                    bpy.context.view_layer.update()
+                    toe = (foot.tail - foot.head).normalized()
+                    axis = toe.cross((shin.tail - shin.head).normalized())
+                    if axis.length > 1e-6:
+                        _rotate(foot, Matrix.Rotation(math.radians(AIR_TOE_POINT_DEG), 3, axis.normalized()))
+                    a3 = foot.matrix.to_3x3().normalized()
+                    g3 = g3.to_quaternion().slerp(a3.to_quaternion(), P["air"]).to_matrix()
+                fm = g3.to_4x4()
                 fm.translation = foot.matrix.translation
                 foot.matrix = fm
                 bpy.context.view_layer.update()
