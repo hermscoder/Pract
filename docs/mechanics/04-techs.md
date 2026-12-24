@@ -31,7 +31,7 @@ tumble in a new direction → …
 - A dash pressed during the guard is buffered (0.2 s) and fires the moment the guard is released.
 
 **Air:** tumble → **LMB** (a *jump slash* ends the tumble; no freeze, no
-cooldown) → **RMB together with LMB**, or **E** → release → tumble again. This is
+cooldown) → **RMB together with LMB**, or **Shift** → release → tumble again. This is
 how you go left then right (then left…) in one jump.
 - Acceptance:
   - [x] 6 chained ground cycles, alternating directions, faster than tumbles (automated)
@@ -44,7 +44,7 @@ Source: the community guide https://gunz.com.br/en/guides/butterfly (and
 k-style-basics, double-butterfly, slash-shot), checked against the reference code.
 
 **Butterfly (BF), an air tech:** jump (short) → *optional* dash → **LMB on the
-way up** → **tap guard (E)** → land → jump → …
+way up** → **tap guard (Shift)** → land → jump → …
 - Slash and guard are "nearly simultaneous". The guard erases the sword's
   return animation.
 - **Why it hits:** a jump slash sends its damage on the click frame (ref), so

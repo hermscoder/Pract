@@ -8,7 +8,7 @@ Camera-relative WASD. The character always faces the aim direction (strafe-style
 - No double jump. Extra air mobility comes from dashes and walls.
 
 ## Item 3: Tumble (dash) · `needs playtest`
-Double-tap a direction, or Shift + direction. Matches the reference:
+Double-tap a direction (no dash key by default, like the reference). Matches the reference:
 - **10 m/s for 0.5 s (≈ 5 m)**. Moved by velocity only (the reference's tumble
   animation doesn't move the body). 9 m/s with a gun, once weapons exist.
 - **Committed**: no steering, no friction, and **no jumping** during it.

@@ -52,12 +52,12 @@ func _process(_delta: float) -> void:
 			"  CHARGED" if c.is_charged() else "",
 			player.horizontal_speed(),
 			_top_speed,
-			"WASD move | Space jump | Shift / double-tap dash | Dash then Space: dash-jump\n"
+			"WASD move | Space jump | double-tap a direction: dash (sword) / roll (gun)\n"
 			+ "Wall run: run at a wall ~45° holding W, press Space (Space again after 0.4 s to jump off)\n"
 			+ "Wall walk: run straight at a wall, press Space (hold W to pop onto a ledge)\n"
 			+ "Wall jump: Space right after touching a wall mid-air\n"
-			+ "LMB slash (hold after 1st slash = charge) | LMB+RMB or E guard | RMB uppercut\n"
-			+ "1/2/3 or wheel weapons | Q quick switch | R reload\n"
+			+ "LMB slash (hold after 1st slash = charge) | Shift (or LMB+RMB) guard | RMB uppercut\n"
+			+ "1/2/3, Q/E or wheel weapons | R reload\n"
 			+ "F5 respawn | F3 toggle HUD | Esc free mouse",
 		]
 
