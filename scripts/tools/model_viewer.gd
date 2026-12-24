@@ -62,6 +62,7 @@ func _ready() -> void:
 			"pitch": _pitch = kv[1].to_float()
 			"dist": _dist = kv[1].to_float()
 			"focus": _pivot.y = kv[1].to_float()
+			"focusx": _pivot.x = kv[1].to_float()
 			"anim":
 				var i := _anim_names.find(kv[1])
 				if i >= 0:

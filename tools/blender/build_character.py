@@ -64,49 +64,70 @@ def select_only(objs):
 
 
 # Closed fists. Hands are not a focus, so every clip gets a fixed fist instead of
-# procedural fingers. Each joint bends straight toward the palm: the bend axis is
-# worked out from the hand's geometry (knuckle line x hand direction), so it does
-# not depend on how the rig happens to orient its finger bones.
+# procedural fingers. The fist is built from the hand's geometry, not from how the
+# rig orients its finger bones: the four fingers are first made parallel (no
+# spread, as in a real fist), then each chain curls about the knuckle line toward
+# the palm. The thumb then folds over the curled fingers.
 FIST = (88.0, 100.0, 75.0)          # degrees, knuckle -> fingertip
-THUMB = (20.0, 20.0, 60.0)          # degrees, base -> tip; folds over the fingers
+THUMB = (20.0, 20.0, 40.0)          # degrees, base -> tip
 THUMB_MIX = -0.5                    # <0 keeps the thumb on the outside of the curled fingers
 FINGERS = ("Index", "Middle", "Ring", "Pinky")
 
 
 def _fist_pose(rig):
-    """{bone name: Euler XYZ} for both hands in a closed fist."""
+    """{bone name: Euler XYZ} (rotation relative to the rest pose) for both fists."""
     from mathutils import Quaternion
-    bones, W = rig.data.bones, rig.matrix_world.to_3x3()
+    bones = rig.data.bones
     pose = {}
+
+    def local_rot(bone, posed, posed_of):
+        """Pose rotation that gives `bone` the armature-space orientation `posed`."""
+        rest = bone.matrix_local.to_3x3()
+        par = bone.parent
+        prest = par.matrix_local.to_3x3() if par else rest.copy().identity()
+        pposed = posed_of.get(par.name, prest) if par else prest
+        return (rest.inverted() @ prest @ pposed.inverted() @ posed).to_quaternion()
+
     for side, sg in (("Left", 1.0), ("Right", -1.0)):
         p = "mixamorig:" + side + "Hand"
         hand, idx, mid, pnk = (bones.get(p + s) for s in ("", "Index1", "Middle1", "Pinky1"))
         if not (hand and idx and mid and pnk):
             continue
-        hd = (W @ (mid.head_local - hand.head_local)).normalized()   # along the hand
-        fw = W @ (idx.head_local - pnk.head_local)                    # across the knuckles
+        hd = (mid.head_local - hand.head_local).normalized()         # along the hand
+        fw = idx.head_local - pnk.head_local                          # across the knuckles
         fw = (fw - hd * fw.dot(hd)).normalized()
         palm = (-sg * fw.cross(hd)).normalized()                      # out of the palm
-
-        def bend(bone, deg, toward):
-            rest = W @ bone.matrix_local.to_3x3()
-            d = (rest @ Vector((0, 1, 0))).normalized()
-            axis = d.cross(toward)
-            if axis.length < 1e-6:
-                return
-            local = (rest.inverted() @ axis.normalized()).normalized()
-            pose[bone.name] = Quaternion(local, math.radians(deg)).to_euler("XYZ")
+        curl_axis = hd.cross(palm).normalized()                       # turns hd toward palm
+        posed_of = {}
 
         for f in FINGERS:
+            first = bones.get(p + f + "1")
+            if not first:
+                continue
+            d1 = (first.matrix_local.to_3x3() @ Vector((0, 1, 0))).normalized()
+            swing = d1.rotation_difference(hd).to_matrix()           # close the spread
+            total = 0.0
             for j, deg in enumerate(FIST, 1):
                 b = bones.get(p + f + str(j))
-                if b:
-                    bend(b, deg, palm)
+                if not b:
+                    break
+                total += deg
+                curl = Quaternion(curl_axis, math.radians(total)).to_matrix()
+                posed = curl @ swing @ b.matrix_local.to_3x3()
+                pose[b.name] = local_rot(b, posed, posed_of).to_euler("XYZ")
+                posed_of[b.name] = posed
+
         across = (palm * THUMB_MIX - fw).normalized()  # thumb lies over the fingers, toward the pinky
         for j, deg in enumerate(THUMB, 1):
             b = bones.get(p + "Thumb" + str(j))
-            if b:
-                bend(b, deg, across)
+            if not b:
+                continue
+            rest = b.matrix_local.to_3x3()
+            d = (rest @ Vector((0, 1, 0))).normalized()
+            axis = d.cross(across)
+            if axis.length > 1e-6:
+                local = (rest.inverted() @ axis.normalized()).normalized()
+                pose[b.name] = Quaternion(local, math.radians(deg)).to_euler("XYZ")
     return pose
 
 
