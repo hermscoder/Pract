@@ -105,6 +105,11 @@ barrel, which is grip X (wrist to knuckles) and runs along the forearm, so the
 elbow search prefers the forearm parallel to it. Guns follow the swords'
 convention: handle +Y, barrel +X; `assets/models/shotgun.glb` (from
 `shotgun.sculta`) is a test prop, cycled with W in the viewer.
+Gun rolls (`roll_forward/back/left/right`, 0.75 s) add whole-body keys:
+`pitch` (somersault) and `roll` (sideways) turn the body about the chest, and
+`drop` lowers it; legs and arms are placed in the turned body's frame. Forward:
+dive, tucked somersault, up; back: hop back into a backward roll; sideways: a
+horizontal dive, then over. The shotgun stays up along the body.
 `SWORD_DIAG=1` prints blade error and chest
 turn per key. Check a frame with `view.sh <glb> anim=slash1 at=0.1` (frozen,
 ignores keys).

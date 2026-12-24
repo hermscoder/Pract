@@ -571,13 +571,15 @@ def sword_walk(rig, act):
 #   twist deg the torso turns toward the free side (+) or the sword side (-)
 #   lean  deg forward; crouch m the hips sink; head = share of the twist the head undoes
 #   feet  {"Left"/"Right": (out, up, forward) m from the rest ankle}; air = feet not planted
+#   pitch / roll  deg the whole body turns about the chest: somersault (+ = head
+#         forward) / sideways (+ = toward the sword side); drop m it is lowered
 #   idle  1 = the sword idle's own pose (blended per bone), so a clip can start or
 #         end exactly on it; the combo hits chain end pose -> start pose (S1_END...)
 # Times are in seconds (keyed at the scene's frame rate); the game retimes each clip to its gameplay
 # length, so the key on the hit time (ANIMATION_CONTRACT.md) is the contact pose.
 READY = {"hand": (0.30, -0.37, 0.12), "blade": (0.55, -0.55, 0.6), "palm": (0, -1, 0),
          "elbow": (0.6, -0.3, -0.8), "free": (0.22, -0.30, 0.10), "twist": 0.0, "lean": 5.0,
-         "crouch": 0.035, "head": 0.4, "idle": 0.0,
+         "crouch": 0.035, "head": 0.4, "idle": 0.0, "pitch": 0.0, "roll": 0.0, "drop": 0.0,
          "feet": {"Left": (0.06, 0.0, 0.0), "Right": (0.06, 0.0, 0.0)}}
 IDLE = {"idle": 1.0}                        # exactly the sword idle's first frame
 LUNGE = {"Left": (0.10, 0.0, 0.16), "Right": (0.10, 0.0, -0.14)}     # left foot forward
@@ -673,6 +675,38 @@ SWORD_CLIPS.update({
     "fall_gun": [(0.0, AIR_GUN), (0.3, dict(AIR_GUN, feet=AIR2, hand=(0.20, 0.13, 0.15))),
                  (0.6, AIR_GUN)],
 })
+# Gun rolls (0.75 s, footage): forward = dive, tucked somersault, up again;
+# back = hop back into a backward roll; sideways = a horizontal dive to that
+# side, then over the shoulder. The shotgun stays up along the body. Times and
+# drops keep the head clear of the floor while the root stays put.
+GUN_GROUND = dict(GUN_UP, crouch=0.06)
+TUCKED = {"Left": (0.05, 0.45, 0.25), "Right": (0.05, 0.45, 0.25)}
+ROLL_ARMS = {"hand": (0.20, 0.06, 0.24), "blade": (0.0, 1.0, 0.25), "elbow": (0.3, -1.0, 0.1),
+             "free": (0.16, -0.06, 0.30)}
+
+
+def _roll(axis, sign, dive):
+    k = dict(ROLL_ARMS, air=1)
+    a = "pitch" if axis == "pitch" else "roll"
+    return [(0.0, GUN_GROUND),
+            (0.10, dict(k, **dive)),
+            (0.25, dict(k, feet=TUCKED, drop=0.62, **{a: sign * 110})),
+            (0.40, dict(k, feet=TUCKED, drop=0.58, **{a: sign * 215})),
+            (0.55, dict(k, feet=TUCKED, drop=0.40, **{a: sign * 310})),
+            (0.65, dict(GUN_GROUND, crouch=0.14, **{a: sign * 360})),
+            (0.75, GUN_UP)]
+
+
+SWORD_CLIPS.update({
+    "roll_forward": _roll("pitch", 1, {"pitch": 35, "drop": 0.15, "lean": 8,
+                                       "feet": {"Left": (0.04, 0.12, -0.28), "Right": (0.04, 0.22, -0.36)}}),
+    "roll_back": _roll("pitch", -1, {"pitch": -20, "drop": 0.2,
+                                     "feet": {"Left": (0.06, 0.32, 0.26), "Right": (0.06, 0.30, 0.22)}}),
+    "roll_right": _roll("roll", 1, {"roll": 45, "drop": 0.2,
+                                    "feet": {"Left": (0.32, 0.25, 0.0), "Right": (0.02, 0.02, 0.0)}}),
+    "roll_left": _roll("roll", -1, {"roll": -45, "drop": 0.2,
+                                    "feet": {"Right": (0.32, 0.25, 0.0), "Left": (0.02, 0.02, 0.0)}}),
+})
 SLASH_WRIST_MAX_DEG = 45.0                  # sharper wrist than the idle's for cuts
 
 
@@ -733,6 +767,10 @@ def _blade_pole(upper, lower, target, blade, hint, torso=None, gun=False):
     return pole
 
 
+def _is_gun_clip(name):
+    return name.endswith("_gun") or name.startswith("roll_")
+
+
 def _blade_hand(fore, hand, g_axis, blade):
     """Hand orientation (armature space) that points the grip axis along `blade`
     with the least wrist bend: turn about the forearm first, then bend. With the
@@ -771,6 +809,7 @@ def sword_clips(rig, idle_act):
         pb.rotation_mode = "QUATERNION"
     spines = [pbs["mixamorig:%s" % n] for n in ("Spine", "Spine1", "Spine2")]
     hips = pbs["mixamorig:Hips"]
+    pivot = b["mixamorig:Spine1"].head_local.copy()           # whole-body spins turn about the chest
     fps = scene.render.fps / scene.render.fps_base             # glTF times = frame / scene fps
     made, snap, last = [], {}, {}
     for name, keys in SWORD_CLIPS.items():
@@ -785,39 +824,46 @@ def sword_clips(rig, idle_act):
             bpy.context.view_layer.update()
             feet_rot = {sd: pbs["mixamorig:%sFoot" % sd].matrix.to_3x3().copy() for sd in ("Left", "Right")}
             ground = 1.0 - P["air"]
-            m = hips.matrix.copy()
-            m.translation = m.translation - up * P["crouch"] * ground
-            hips.matrix = m
+            # Whole body: somersault (pitch, + = head forward) and sideways roll
+            # (+ = toward the sword side) about the chest, lowered by drop.
+            R = (Matrix.Rotation(math.radians(P["pitch"]), 3, up.cross(fwd).normalized()) @
+                 Matrix.Rotation(math.radians(P["roll"]), 3, up.cross(o).normalized()))
+            lift = -up * (P["crouch"] * ground + P["drop"])
+            M = (Matrix.Translation(lift + pivot) @ R.to_4x4() @ Matrix.Translation(-pivot))
+            hips.matrix = M @ hips.matrix
             bpy.context.view_layer.update()
-            tw = Matrix.Rotation(sgn * math.radians(P["twist"]), 3, up)
-            side_axis = up.cross(fwd).normalized()
+            up_, fwd_ = R @ up, R @ fwd                         # body axes after the spin
+            so_ = {sd: R @ v for sd, v in side_out.items()}
+            o_ = R @ o
+            tw = Matrix.Rotation(sgn * math.radians(P["twist"]), 3, up_)
+            side_axis = up_.cross(fwd_).normalized()
             for sp in spines:
-                _rotate(sp, Matrix.Rotation(sgn * math.radians(P["twist"]) / 3, 3, up))
+                _rotate(sp, Matrix.Rotation(sgn * math.radians(P["twist"]) / 3, 3, up_))
             _rotate(spines[0], Matrix.Rotation(math.radians(P["lean"]), 3, tw @ side_axis))
-            _rotate(pbs["mixamorig:Neck"], Matrix.Rotation(-sgn * math.radians(P["twist"]) * P["head"], 3, up))
-            # Legs: feet planted (ground) or tucked (air), knees forward.
+            _rotate(pbs["mixamorig:Neck"], Matrix.Rotation(-sgn * math.radians(P["twist"]) * P["head"], 3, up_))
+            # Legs: feet planted (ground) or placed in the body's frame (air).
             for sd in ("Left", "Right"):
                 thigh, shin, foot = (pbs["mixamorig:%s%s" % (sd, x)] for x in ("UpLeg", "Leg", "Foot"))
                 fo = P["feet"][sd]
                 tgt = rest_ankle[sd] + side_out[sd] * fo[0] + up * fo[1] + fwd * fo[2]
                 if P["air"] > 0:
-                    tgt = tgt - up * P["crouch"] * ground
-                _two_bone(thigh, shin, tgt, fwd + side_out[sd] * 0.2)
-                fm = feet_rot[sd].to_4x4()
+                    tgt = M @ tgt
+                _two_bone(thigh, shin, tgt, fwd_ + so_[sd] * 0.2)
+                fm = (R @ feet_rot[sd]).to_4x4()
                 fm.translation = foot.matrix.translation
                 foot.matrix = fm
                 bpy.context.view_layer.update()
             chest = pbs["mixamorig:Spine2"].head.copy()
 
             def place(v, out):
-                return chest + tw @ (out * v[0] + up * v[1] + fwd * v[2])
+                return chest + tw @ (R @ (out * v[0] + up * v[1] + fwd * v[2]))
 
             def dirn(v, out):
-                return (tw @ (out * v[0] + up * v[1] + fwd * v[2])).normalized()
+                return (tw @ (R @ (out * v[0] + up * v[1] + fwd * v[2]))).normalized()
 
             fo_ = side_out[free]
             arm, fore = (pbs["mixamorig:%s%s" % (free, x)] for x in ("Arm", "ForeArm"))
-            _two_bone(arm, fore, place(P["free"], fo_), tw @ (fo_ * 0.5 - up * 0.5 - fwd * 0.5))
+            _two_bone(arm, fore, place(P["free"], fo_), tw @ (R @ (fo_ * 0.5 - up * 0.5 - fwd * 0.5)))
             arm, fore, hand = (pbs["mixamorig:%s%s" % (SWORD_SIDE, x)] for x in ("Arm", "ForeArm", "Hand"))
             target = place(P["hand"], o)
             torso = (pbs["mixamorig:Hips"].head.copy(), pbs["mixamorig:Neck"].head.copy(), TORSO_RADIUS)
@@ -829,8 +875,8 @@ def sword_clips(rig, idle_act):
                 target = target + radial * (TORSO_RADIUS + 0.04 - dist)
             _two_bone(arm, fore, target,
                       _blade_pole(arm, fore, target, dirn(P["blade"], o), dirn(P["elbow"], o), torso,
-                                  gun=name.endswith("_gun")))
-            aim_axis = g_edge if name.endswith("_gun") else g_axis   # gun barrel or sword blade
+                                  gun=_is_gun_clip(name)))
+            aim_axis = g_edge if _is_gun_clip(name) else g_axis   # gun barrel or sword blade
             _natural_wrist(fore, hand, _blade_hand(fore, hand, aim_axis, dirn(P["blade"], o)),
                            SLASH_WRIST_MAX_DEG)
             if os.environ.get("SWORD_DIAG") and any(abs(f / fps - kt) < 0.5 / fps for kt, _ in keys):
