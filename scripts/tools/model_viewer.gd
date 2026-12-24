@@ -63,6 +63,7 @@ func _ready() -> void:
 	_frame()
 	# Optional camera overrides, for scripted screenshots:
 	#   view.sh char_f yaw=3.14 pitch=-0.1 dist=0.6 focus=1.58
+	#   ... anim=slash1 at=0.1   (a clip frozen at 0.1 s)
 	for a in args.slice(1):
 		var kv := a.split("=")
 		if kv.size() != 2:
@@ -85,6 +86,12 @@ func _ready() -> void:
 			"weapon":
 				_weapon_i = clampi(kv[1].to_int(), 0, TEST_SWORDS.size()) - 1
 				_attach_weapon()
+			"at":                       # freeze the clip at this time (s), for checks
+				set_process_input(false)   # scripted shot: stray keys must not change it
+				set_process_unhandled_input(false)
+				if _anim and _anim.is_playing():
+					_anim.seek(kv[1].to_float(), true)
+					_anim.pause()
 
 
 func _resolve(arg: String) -> String:

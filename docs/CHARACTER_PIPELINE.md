@@ -85,6 +85,18 @@ unaffected; the full key list is at the top of the look section in
 - `alpha_clip` (hard-edged alpha for thin layers, made matte, with no normal
   map: blending let the engine wash a brow out) and `alpha_boost`.
 
+**Sword clips** (`slash1`-`slash4`, `slash_return`, `jump_slash`) are keyed
+by hand in `SWORD_CLIPS` (build_character.py) from footage (ground combo and
+jump slash, camera behind). Each key gives the sword wrist's place and the
+blade's direction relative to the chest, the torso twist, lean, crouch, the
+free hand and the feet (planted, or tucked in the air). The elbow is chosen so
+the forearm crosses the blade, and the hand turns the least it can to point
+the blade (forearm first, then a wrist bend up to 45 degrees), so the palm
+follows from the grip. The game retimes each clip to its gameplay length; the
+hit-time key is the contact pose. `SWORD_DIAG=1` prints blade error and chest
+turn per key. Check a frame with `view.sh <glb> anim=slash1 at=0.1` (frozen,
+ignores keys).
+
 Space: next animation. I: cycle the items in `assets/characters/items/`
 (each replaces the worn mesh of the same slot).
 

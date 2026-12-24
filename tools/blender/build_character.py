@@ -411,7 +411,7 @@ def _frame3(y, x):
     return Matrix((x, y, z)).transposed()
 
 
-def _natural_wrist(fore, hand, wanted):
+def _natural_wrist(fore, hand, wanted, max_deg=None):
     """Turn `hand` toward the armature-space orientation `wanted`, anatomically:
     the twist about the forearm goes mostly into the forearm (pronation), and the
     wrist's remaining bend is capped at WRIST_MAX_DEG."""
@@ -423,8 +423,9 @@ def _natural_wrist(fore, hand, wanted):
     qi = q.inverted()
     twist = Quaternion((qi.w, 0.0, qi.y, 0.0)).normalized().inverted()
     swing = twist.inverted() @ q
-    if swing.angle > math.radians(WRIST_MAX_DEG):
-        swing = Quaternion(swing.axis, math.radians(WRIST_MAX_DEG))
+    cap = math.radians(WRIST_MAX_DEG if max_deg is None else max_deg)
+    if swing.angle > cap:
+        swing = Quaternion(swing.axis, cap)
     t_axis, t_angle = twist.to_axis_angle()
     if t_angle > math.pi:
         t_angle -= 2 * math.pi
@@ -553,6 +554,245 @@ def sword_walk(rig, act):
     print("SWORD_WALK", act.name, "frames", f0, f1)
 
 
+# Sword clips, keyframed by hand from the reference footage (camera behind).
+# A key is (time s, pose). Pose fields (all optional, missing = READY's):
+#   hand  sword wrist from the chest: x toward the sword side, y up, z forward (m)
+#   blade direction the blade points (same axes); palm = a hint for the palm normal
+#   elbow pole direction for the sword elbow; free = free wrist (x toward the free side)
+#   twist deg the torso turns toward the free side (+) or the sword side (-)
+#   lean  deg forward; crouch m the hips sink; head = share of the twist the head undoes
+#   feet  {"Left"/"Right": (out, up, forward) m from the rest ankle}; air = feet not planted
+# Times are in seconds (keyed at the scene's frame rate); the game retimes each clip to its gameplay
+# length, so the key on the hit time (ANIMATION_CONTRACT.md) is the contact pose.
+READY = {"hand": (0.30, -0.37, 0.12), "blade": (0.55, -0.55, 0.6), "palm": (0, -1, 0),
+         "elbow": (0.6, -0.3, -0.8), "free": (0.22, -0.30, 0.10), "twist": 0.0, "lean": 5.0,
+         "crouch": 0.035, "head": 0.4,
+         "feet": {"Left": (0.06, 0.0, 0.0), "Right": (0.06, 0.0, 0.0)}}
+LUNGE = {"Left": (0.10, 0.0, 0.16), "Right": (0.10, 0.0, -0.14)}     # left foot forward
+WIDE = {"Left": (0.18, 0.0, 0.12), "Right": (0.16, 0.0, -0.16)}
+TUCK = {"Left": (0.02, 0.42, 0.22), "Right": (0.04, 0.22, -0.22)}    # air: left knee up
+S1_END = {"hand": (-0.36, 0.08, 0.30), "blade": (-0.9, 0.05, -0.3), "palm": (0, -1, 0.2),
+          "elbow": (0.2, -0.6, -0.6), "free": (0.30, -0.05, 0.05), "twist": 38, "lean": 12,
+          "crouch": 0.09, "feet": LUNGE}
+S2_END = {"hand": (0.48, -0.16, 0.18), "blade": (0.9, -0.3, -0.25), "palm": (0, -1, 0),
+          "elbow": (0.3, -0.8, -0.4), "free": (0.30, 0.20, 0.20), "twist": -32, "lean": 14,
+          "crouch": 0.13, "feet": WIDE}
+S3_END = {"hand": (0.10, 0.42, 0.05), "blade": (-0.5, 0.5, -0.7), "palm": (0, 1, 0),
+          "elbow": (0.8, 0.4, -0.2), "free": (0.30, -0.15, 0.25), "twist": 12, "lean": 4,
+          "crouch": 0.05, "feet": LUNGE}
+S4_END = {"hand": (-0.42, -0.18, 0.22), "blade": (-0.9, -0.25, -0.3), "palm": (0, -1, 0.3),
+          "elbow": (0.2, -0.8, -0.5), "free": (0.30, 0.25, 0.05), "twist": 40, "lean": 16,
+          "crouch": 0.13, "feet": WIDE}
+SWORD_CLIPS = {
+    # Diagonal cut: raise on the right, cut down across to the left, crouching.
+    "slash1": [(0.0, {}),
+               (0.05, {"hand": (0.26, 0.30, 0.02), "blade": (0.1, 0.8, -0.5), "palm": (-1, 0, 0),
+                       "elbow": (0.9, 0.2, -0.3), "twist": -18, "crouch": 0.05, "feet": LUNGE}),
+               (0.10, {"hand": (0.02, 0.02, 0.42), "blade": (-0.55, -0.35, 0.75), "palm": (0, -0.3, -1),
+                       "elbow": (0.6, -0.6, -0.4), "twist": 18, "lean": 10, "crouch": 0.08, "feet": LUNGE}),
+               (0.22, S1_END), (0.45, S1_END)],
+    # Horizontal backhand sweep back to the right, deep and wide.
+    "slash2": [(0.0, S1_END),
+               (0.08, {"hand": (-0.15, 0.0, 0.42), "blade": (-0.5, -0.05, 0.85), "palm": (0, -1, 0),
+                       "elbow": (0.3, -0.8, -0.4), "twist": 20, "lean": 12, "crouch": 0.11, "feet": WIDE}),
+               (0.15, {"hand": (0.10, -0.06, 0.48), "blade": (0.55, -0.15, 0.8), "palm": (0, -1, 0),
+                       "elbow": (0.3, -0.8, -0.4), "twist": -5, "lean": 14, "crouch": 0.13, "feet": WIDE}),
+               (0.24, S2_END), (0.30, S2_END)],
+    # Rising cut: blade up at the right side, then up and over the head.
+    "slash3": [(0.0, S2_END),
+               (0.10, {"hand": (0.36, -0.32, 0.20), "blade": (0.1, 1.0, 0.15), "palm": (-1, 0, 0),
+                       "elbow": (0.8, -0.5, -0.3), "twist": -20, "lean": 8, "crouch": 0.10, "feet": LUNGE}),
+               (0.20, {"hand": (0.26, 0.22, 0.30), "blade": (0.0, 0.75, 0.65), "palm": (-1, 0, 0),
+                       "elbow": (0.8, 0.0, -0.4), "twist": -5, "lean": 4, "crouch": 0.07, "feet": LUNGE}),
+               (0.32, S3_END), (0.40, S3_END)],
+    # Low sweep from the right hip across to the left.
+    "slash4": [(0.0, S3_END),
+               (0.12, {"hand": (0.26, -0.36, 0.08), "blade": (-0.85, -0.15, 0.5), "palm": (0, 1, 0),
+                       "elbow": (0.6, -0.6, -0.5), "twist": -25, "lean": 14, "crouch": 0.12, "feet": WIDE}),
+               (0.25, {"hand": (0.0, -0.34, 0.46), "blade": (-0.5, -0.35, 0.8), "palm": (0, -1, 0.2),
+                       "elbow": (0.4, -0.8, -0.4), "twist": 10, "lean": 16, "crouch": 0.13, "feet": WIDE}),
+               (0.36, S4_END), (0.40, S4_END)],
+    # Recovery: sword up overhead, then down to the side.
+    "slash_return": [(0.0, S4_END),
+                     (0.14, {"hand": (0.06, 0.45, 0.04), "blade": (-0.9, 0.05, -0.35), "palm": (0, 1, 0),
+                             "elbow": (0.8, 0.5, -0.2), "free": (0.25, -0.2, 0.1), "twist": 5,
+                             "crouch": 0.05}),
+                     (0.30, {})],
+    # Air slash (from the click): raised, wide horizontal sweep with the torso
+    # twisting round to the left and the left knee tucked, a held follow-through
+    # with the arms spread, a finishing overhead diagonal, then back to ready.
+    "jump_slash": [(0.0, {"hand": (0.26, 0.36, 0.0), "blade": (0.05, 1.0, -0.2), "palm": (-1, 0, 0),
+                          "elbow": (0.9, 0.2, -0.3), "twist": -15, "feet": TUCK, "air": 1}),
+                   (0.07, {"hand": (0.34, 0.06, 0.34), "blade": (0.5, 0.05, 0.85), "palm": (0, 1, 0),
+                           "elbow": (0.8, -0.3, -0.4), "twist": -5, "feet": TUCK, "air": 1}),
+                   (0.16, {"hand": (0.0, 0.06, 0.50), "blade": (-0.6, 0.0, 0.8), "palm": (0, 1, 0),
+                           "elbow": (0.4, -0.7, -0.4), "twist": 30, "feet": TUCK, "air": 1}),
+                   (0.25, {"hand": (-0.46, 0.10, 0.16), "blade": (-0.9, 0.05, -0.4), "palm": (0, 1, 0),
+                           "elbow": (0.2, -0.7, -0.6), "free": (0.46, 0.12, -0.05), "twist": 80,
+                           "head": 0.2, "feet": TUCK, "air": 1}),
+                   (0.46, {"hand": (-0.44, 0.12, 0.14), "blade": (-0.9, 0.1, -0.4), "palm": (0, 1, 0),
+                           "elbow": (0.2, -0.7, -0.6), "free": (0.46, 0.14, -0.05), "twist": 75,
+                           "head": 0.2, "feet": TUCK, "air": 1}),
+                   (0.52, {"hand": (0.06, 0.46, 0.10), "blade": (0.45, 0.75, -0.35), "palm": (0, -0.3, 1),
+                           "elbow": (0.8, 0.5, -0.2), "twist": 20, "feet": TUCK, "air": 1}),
+                   (0.57, {"hand": (0.26, -0.15, 0.36), "blade": (0.5, -0.6, 0.6), "palm": (0, -1, 0),
+                           "elbow": (0.7, -0.5, -0.4), "twist": 0, "air": 1}),
+                   (0.60, {})],
+}
+SLASH_WRIST_MAX_DEG = 45.0                  # sharper wrist than the idle's for cuts
+
+
+def _smooth(a, b, k):
+    k = k * k * (3 - 2 * k)
+    if isinstance(a, dict):
+        return {n: _smooth(a[n], b[n], k) for n in a}
+    if isinstance(a, (tuple, list)):
+        return tuple(x + (y - x) * k for x, y in zip(a, b))
+    return a + (b - a) * k
+
+
+def _pose_at(keys, t):
+    full = [(kt, dict(READY, **kp)) for kt, kp in keys]
+    for (t0, p0), (t1, p1) in zip(full, full[1:]):
+        if t <= t1:
+            k = 0.0 if t1 <= t0 else max(0.0, min(1.0, (t - t0) / (t1 - t0)))
+            out = {n: _smooth(p0[n], p1[n], k) for n in READY}
+            out["air"] = _smooth(p0.get("air", 0), p1.get("air", 0), k)
+            return out
+    p = full[-1][1]
+    return dict(p, air=p.get("air", 0))
+
+
+def _blade_pole(upper, lower, target, blade, hint):
+    """Elbow pole for a sword arm: of the elbow positions that reach `target`, the
+    one whose forearm is most nearly at right angles to the blade (a fist holds the
+    blade across the forearm), leaning toward `hint`."""
+    S = upper.head.copy()
+    a, c = upper.length, lower.length
+    d = max(min((target - S).length, a + c - 1e-4), abs(a - c) + 1e-4)
+    u = (target - S).normalized()
+    x = (a * a - c * c + d * d) / (2 * d)
+    r = math.sqrt(max(a * a - x * x, 0.0))
+    e1 = (hint - u * hint.dot(u)).normalized()
+    e2 = u.cross(e1)
+    best, pole = None, e1
+    for i in range(72):
+        ang = 2 * math.pi * i / 72
+        n = e1 * math.cos(ang) + e2 * math.sin(ang)
+        E = S + u * x + n * r
+        fore = (S + u * d - E).normalized()
+        score = abs(fore.dot(blade)) + 0.35 * (1 - math.cos(ang))
+        if best is None or score < best:
+            best, pole = score, n
+    return pole
+
+
+def _blade_hand(fore, hand, g_axis, blade):
+    """Hand orientation (armature space) that points the grip axis along `blade`
+    with the least wrist bend: turn about the forearm first, then bend. With the
+    forearm and blade fixed the palm follows; a palm hint would only fight it."""
+    rest_rel = fore.bone.matrix_local.to_3x3().inverted() @ hand.bone.matrix_local.to_3x3()
+    h = fore.matrix.to_3x3() @ rest_rel                 # hand straight on the forearm
+    f = (fore.tail - fore.head).normalized()
+    g = (h @ g_axis).normalized()
+    gp, bp = g - f * g.dot(f), blade - f * blade.dot(f)
+    if gp.length > 1e-4 and bp.length > 1e-4:
+        ang = gp.angle(bp)
+        if gp.cross(bp).dot(f) < 0:
+            ang = -ang
+        h = Matrix.Rotation(ang, 3, f) @ h
+        g = (h @ g_axis).normalized()
+    return g.rotation_difference(blade.normalized()).to_matrix() @ h
+
+
+def sword_clips(rig, idle_act):
+    """Make SWORD_CLIPS as new actions, on top of the first frame of `idle_act`
+    (fists and fingers come from there). Every bone is keyed every frame."""
+    from mathutils import Matrix
+    scene, b, pbs = bpy.context.scene, rig.data.bones, rig.pose.bones
+    up, fwd, left = _body_axes(rig)
+    o = -left if SWORD_SIDE == "Right" else left                  # sword side
+    free = "Left" if SWORD_SIDE == "Right" else "Right"
+    side_out = {"Left": left, "Right": -left}
+    sgn = 1.0 if up.dot(fwd.cross(left)) > 0 else -1.0             # + angle turns fwd toward left
+    g_axis, g_palm = _grip_axes_local(rig, SWORD_SIDE)
+    grip_local = _frame3(g_axis, g_palm)
+    rest_ankle = {sd: b["mixamorig:%sFoot" % sd].head_local for sd in ("Left", "Right")}
+    rig.animation_data.action = idle_act
+    scene.frame_set(int(idle_act.frame_range[0]))
+    base = {pb.name: (pb.rotation_quaternion.copy(), pb.location.copy()) for pb in pbs}
+    for pb in pbs:
+        pb.rotation_mode = "QUATERNION"
+    spines = [pbs["mixamorig:%s" % n] for n in ("Spine", "Spine1", "Spine2")]
+    hips = pbs["mixamorig:Hips"]
+    fps = scene.render.fps / scene.render.fps_base             # glTF times = frame / scene fps
+    made = []
+    for name, keys in SWORD_CLIPS.items():
+        act = bpy.data.actions.new(name)
+        act.use_fake_user = True
+        rig.animation_data.action = act
+        n = int(round(keys[-1][0] * fps))
+        for f in range(n + 1):
+            P = _pose_at(keys, f / fps)
+            for pb in pbs:
+                pb.rotation_quaternion, pb.location = base[pb.name][0].copy(), base[pb.name][1].copy()
+            bpy.context.view_layer.update()
+            feet_rot = {sd: pbs["mixamorig:%sFoot" % sd].matrix.to_3x3().copy() for sd in ("Left", "Right")}
+            ground = 1.0 - P["air"]
+            m = hips.matrix.copy()
+            m.translation = m.translation - up * P["crouch"] * ground
+            hips.matrix = m
+            bpy.context.view_layer.update()
+            tw = Matrix.Rotation(sgn * math.radians(P["twist"]), 3, up)
+            side_axis = up.cross(fwd).normalized()
+            for sp in spines:
+                _rotate(sp, Matrix.Rotation(sgn * math.radians(P["twist"]) / 3, 3, up))
+            _rotate(spines[0], Matrix.Rotation(math.radians(P["lean"]), 3, tw @ side_axis))
+            _rotate(pbs["mixamorig:Neck"], Matrix.Rotation(-sgn * math.radians(P["twist"]) * P["head"], 3, up))
+            # Legs: feet planted (ground) or tucked (air), knees forward.
+            for sd in ("Left", "Right"):
+                thigh, shin, foot = (pbs["mixamorig:%s%s" % (sd, x)] for x in ("UpLeg", "Leg", "Foot"))
+                fo = P["feet"][sd]
+                tgt = rest_ankle[sd] + side_out[sd] * fo[0] + up * fo[1] + fwd * fo[2]
+                if P["air"] > 0:
+                    tgt = tgt - up * P["crouch"] * ground
+                _two_bone(thigh, shin, tgt, fwd + side_out[sd] * 0.2)
+                fm = feet_rot[sd].to_4x4()
+                fm.translation = foot.matrix.translation
+                foot.matrix = fm
+                bpy.context.view_layer.update()
+            chest = pbs["mixamorig:Spine2"].head.copy()
+
+            def place(v, out):
+                return chest + tw @ (out * v[0] + up * v[1] + fwd * v[2])
+
+            def dirn(v, out):
+                return (tw @ (out * v[0] + up * v[1] + fwd * v[2])).normalized()
+
+            fo_ = side_out[free]
+            arm, fore = (pbs["mixamorig:%s%s" % (free, x)] for x in ("Arm", "ForeArm"))
+            _two_bone(arm, fore, place(P["free"], fo_), tw @ (fo_ * 0.5 - up * 0.5 - fwd * 0.5))
+            arm, fore, hand = (pbs["mixamorig:%s%s" % (SWORD_SIDE, x)] for x in ("Arm", "ForeArm", "Hand"))
+            target = place(P["hand"], o)
+            _two_bone(arm, fore, target, _blade_pole(arm, fore, target, dirn(P["blade"], o), dirn(P["elbow"], o)))
+            _natural_wrist(fore, hand, _blade_hand(fore, hand, g_axis, dirn(P["blade"], o)),
+                           SLASH_WRIST_MAX_DEG)
+            if os.environ.get("SWORD_DIAG") and any(abs(f / fps - kt) < 0.5 / fps for kt, _ in keys):
+                got = (hand.matrix.to_3x3() @ hand.bone.matrix_local.to_3x3().inverted() @
+                       hand.bone.matrix_local.to_3x3() @ g_axis).normalized()
+                cf = pbs["mixamorig:Spine2"].matrix.to_3x3() @ b["mixamorig:Spine2"].matrix_local.to_3x3().inverted() @ fwd
+                print("DIAG %s t=%.2f blade_err=%.0f chest_turn=%.0f (want %.0f)" % (
+                    name, f / fps, math.degrees(got.angle(dirn(P["blade"], o))),
+                    math.degrees(math.atan2(cf.dot(left), cf.dot(fwd))), P["twist"]))
+            for pb in pbs:
+                pb.keyframe_insert("rotation_quaternion", frame=f, group=pb.name)
+            hips.keyframe_insert("location", frame=f, group=hips.name)
+        made.append(act)
+        print("SWORD_CLIP", name, "frames", n + 1)
+    rig.animation_data.action = None
+    return made
+
+
 def add_grip_bones(rig):
     """Non-deforming bone per hand at the handle centre: Y along the handle (toward
     the index finger = blade side), X along the fingers (edge side). Weapons attach
@@ -631,6 +871,9 @@ def bake_animations(rig, anims):
             thumb_up_fists(rig, act)
         if act.name in SWORD_WALK_CLIPS:
             sword_walk(rig, act)
+    idle = next((a for a in keep if a.name in SWORD_IDLE_CLIPS), None)
+    if idle is not None:
+        keep.update(sword_clips(rig, idle))
     print("ANIMATIONS", sorted(a.name for a in keep))
 
 
