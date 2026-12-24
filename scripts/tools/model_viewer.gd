@@ -21,6 +21,7 @@ const PLAYER_HEIGHT := 1.8
 const TEST_SWORDS := [
 	["edgeline", "res://assets/models/sword.glb", 0.15],
 	["katana", "res://assets/models/katana.glb", 0.16],
+	["shotgun", "res://assets/models/shotgun.glb", 0.055],
 ]
 const SWORD_GRIP_BONE := "mixamorig:RightHandGrip"
 
@@ -315,7 +316,7 @@ func _refresh_status() -> void:
 			names.append(path.get_file().get_basename())
 		lines += "\nI: swap items (%s)   now: %s" % [" / ".join(names), names[_item_i + 1]]
 	if _has_grip():
-		lines += "\nW: test sword in hand (off / edgeline / katana)   now: %s" % ("off" if _weapon_i < 0 else TEST_SWORDS[_weapon_i][0])
+		lines += "\nW: test weapon in hand (off / edgeline / katana / shotgun)   now: %s" % ("off" if _weapon_i < 0 else TEST_SWORDS[_weapon_i][0])
 	_set_status(lines)
 
 

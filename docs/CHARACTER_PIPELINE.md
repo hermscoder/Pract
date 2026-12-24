@@ -98,7 +98,14 @@ pose (an `idle` key weight), each combo hit starts on the previous hit's end
 pose (`S1_END`...), and `slash_return` (the recovery the game plays when you
 stop clicking, after any hit) ends on the idle pose; the build prints
 `SWORD_JOIN` gaps. The game retimes each clip to its gameplay length; the
-hit-time key is the contact pose. `SWORD_DIAG=1` prints blade error and chest
+hit-time key is the contact pose. Jumps (`jump_up`, `fall`, `jump_up_gun`, `fall_gun`) use the same keys: an
+upright air pose (right foot kicked up behind), the sword low and out, or the
+shotgun held straight up at the shoulder. Clips ending in `_gun` aim the gun's
+barrel, which is grip X (wrist to knuckles) and runs along the forearm, so the
+elbow search prefers the forearm parallel to it. Guns follow the swords'
+convention: handle +Y, barrel +X; `assets/models/shotgun.glb` (from
+`shotgun.sculta`) is a test prop, cycled with W in the viewer.
+`SWORD_DIAG=1` prints blade error and chest
 turn per key. Check a frame with `view.sh <glb> anim=slash1 at=0.1` (frozen,
 ignores keys).
 

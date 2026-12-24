@@ -402,6 +402,15 @@ def _grip_axes_local(rig, side):
     return (inv @ axis).normalized(), (inv @ palm).normalized()
 
 
+def _grip_edge_local(rig, side):
+    """Grip X (wrist -> knuckles, across the handle: a sword's edge, a gun's barrel)
+    in Hand bone space."""
+    sg = 1.0 if side == "Left" else -1.0
+    hand, hd, axis, palm, centre = _grip_frame(rig.data.bones, "mixamorig:%sHand" % side, sg)
+    edge = (hd - axis * hd.dot(axis)).normalized()
+    return (hand.matrix_local.to_3x3().inverted() @ edge).normalized()
+
+
 def _frame3(y, x):
     """Orthonormal 3x3 with columns (x', y, z) from a primary y and a hint x."""
     from mathutils import Matrix
@@ -644,6 +653,26 @@ SWORD_CLIPS = {
                    (0.60, {})],
 }
 TORSO_RADIUS = 0.15                         # m: body capsule the sword arm stays out of
+# Jumps (footage, camera behind): an upright air pose held from take-off to
+# landing; one leg hangs nearly straight, the right knee bends with the foot
+# kicked up behind. With the sword the arm stays low and out, blade leaning
+# down and back; with the shotgun it is held straight up at the right shoulder.
+# Clips ending in _gun aim the gun's barrel (grip X) instead of the blade.
+AIR = {"Left": (0.03, 0.06, 0.06), "Right": (0.05, 0.30, -0.24)}
+AIR2 = {"Left": (0.03, 0.02, 0.10), "Right": (0.05, 0.26, -0.20)}
+AIR_SWORD = {"hand": (0.31, -0.33, -0.06), "blade": (0.45, -0.8, -0.3), "elbow": (0.6, -0.3, -0.8),
+             "lean": 3, "feet": AIR, "air": 1}
+GUN_UP = {"hand": (0.20, 0.12, 0.14), "blade": (0.05, 1.0, 0.12), "elbow": (0.3, -1.0, 0.1),
+          "free": (0.16, -0.14, 0.24), "lean": 3}
+AIR_GUN = dict(GUN_UP, feet=AIR, air=1)
+SWORD_CLIPS.update({
+    "jump_up": [(0.0, IDLE), (0.18, AIR_SWORD), (0.36, AIR_SWORD)],
+    "fall": [(0.0, AIR_SWORD), (0.3, dict(AIR_SWORD, feet=AIR2, hand=(0.32, -0.31, -0.05))),
+             (0.6, AIR_SWORD)],
+    "jump_up_gun": [(0.0, GUN_UP), (0.18, AIR_GUN), (0.36, AIR_GUN)],
+    "fall_gun": [(0.0, AIR_GUN), (0.3, dict(AIR_GUN, feet=AIR2, hand=(0.20, 0.13, 0.15))),
+                 (0.6, AIR_GUN)],
+})
 SLASH_WRIST_MAX_DEG = 45.0                  # sharper wrist than the idle's for cuts
 
 
@@ -674,10 +703,11 @@ def _seg_dist(p, a, b):
     return (p - (a + ab * k)).length
 
 
-def _blade_pole(upper, lower, target, blade, hint, torso=None):
+def _blade_pole(upper, lower, target, blade, hint, torso=None, gun=False):
     """Elbow pole for a sword arm: of the elbow positions that reach `target`, the
     one whose forearm is most nearly at right angles to the blade (a fist holds the
-    blade across the forearm), leaning toward `hint`."""
+    blade across the forearm), leaning toward `hint`. A gun barrel runs along the
+    forearm instead (`gun`)."""
     S = upper.head.copy()
     a, c = upper.length, lower.length
     d = max(min((target - S).length, a + c - 1e-4), abs(a - c) + 1e-4)
@@ -692,7 +722,8 @@ def _blade_pole(upper, lower, target, blade, hint, torso=None):
         n = e1 * math.cos(ang) + e2 * math.sin(ang)
         E = S + u * x + n * r
         fore = (S + u * d - E).normalized()
-        score = abs(fore.dot(blade)) + 0.35 * (1 - math.cos(ang))
+        fit = (1 - fore.dot(blade)) if gun else abs(fore.dot(blade))
+        score = fit + 0.35 * (1 - math.cos(ang))
         if torso:                                       # elbow / forearm inside the body
             ta, tb, rad = torso
             for q in (E, (E + S + u * d) * 0.5):
@@ -731,7 +762,7 @@ def sword_clips(rig, idle_act):
     side_out = {"Left": left, "Right": -left}
     sgn = 1.0 if up.dot(fwd.cross(left)) > 0 else -1.0             # + angle turns fwd toward left
     g_axis, g_palm = _grip_axes_local(rig, SWORD_SIDE)
-    grip_local = _frame3(g_axis, g_palm)
+    g_edge = _grip_edge_local(rig, SWORD_SIDE)
     rest_ankle = {sd: b["mixamorig:%sFoot" % sd].head_local for sd in ("Left", "Right")}
     rig.animation_data.action = idle_act
     scene.frame_set(int(idle_act.frame_range[0]))
@@ -797,12 +828,14 @@ def sword_clips(rig, idle_act):
                 radial = (rel - axis * rel.dot(axis)).normalized()
                 target = target + radial * (TORSO_RADIUS + 0.04 - dist)
             _two_bone(arm, fore, target,
-                      _blade_pole(arm, fore, target, dirn(P["blade"], o), dirn(P["elbow"], o), torso))
-            _natural_wrist(fore, hand, _blade_hand(fore, hand, g_axis, dirn(P["blade"], o)),
+                      _blade_pole(arm, fore, target, dirn(P["blade"], o), dirn(P["elbow"], o), torso,
+                                  gun=name.endswith("_gun")))
+            aim_axis = g_edge if name.endswith("_gun") else g_axis   # gun barrel or sword blade
+            _natural_wrist(fore, hand, _blade_hand(fore, hand, aim_axis, dirn(P["blade"], o)),
                            SLASH_WRIST_MAX_DEG)
             if os.environ.get("SWORD_DIAG") and any(abs(f / fps - kt) < 0.5 / fps for kt, _ in keys):
                 got = (hand.matrix.to_3x3() @ hand.bone.matrix_local.to_3x3().inverted() @
-                       hand.bone.matrix_local.to_3x3() @ g_axis).normalized()
+                       hand.bone.matrix_local.to_3x3() @ aim_axis).normalized()
                 cf = pbs["mixamorig:Spine2"].matrix.to_3x3() @ b["mixamorig:Spine2"].matrix_local.to_3x3().inverted() @ fwd
                 print("DIAG %s t=%.2f blade_err=%.0f chest_turn=%.0f (want %.0f)" % (
                     name, f / fps, math.degrees(got.angle(dirn(P["blade"], o))),

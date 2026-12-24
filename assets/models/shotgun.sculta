@@ -1,0 +1,34 @@
+# Pract "Bulldog" test shotgun. Original design: a short pump shotgun with a
+# pistol grip, a chunky receiver, a barrel over a magazine tube, a wooden pump
+# and a short stock. A test prop for the viewer (W), not a game asset yet.
+# Units: metres, Z-up (glTF export converts to Godot's Y-up).
+# Origin at the bottom of the pistol grip; the grip runs up +Z and the barrel
+# points +X (grip-bone convention: handle +Y in Godot, barrel along +X).
+
+g_len = 0.11       # pistol grip length
+rz = g_len + 0.035 # receiver centre height
+dark = (0.10, 0.10, 0.11)
+steel = (0.30, 0.31, 0.33)
+wood = (0.42, 0.24, 0.12)
+
+grip = box(0.030, 0.026, g_len, at=(0, 0, g_len / 2)) | bevel(vertical, 0.006)
+  | rot(0, 12, 0)
+  | mat("grip_polymer", color=dark, roughness=0.8)
+trigger_guard = arc_tube(center=(0.045, 0, g_len + 0.004), rx=0.026, rz=0.022, start=-180, end=0, r=0.003)
+  | mat("gun_steel", color=steel, metallic=0.8, roughness=0.35)
+receiver = box(0.17, 0.034, 0.05, at=(0.03, 0, rz)) | bevel(sharp, 0.004)
+  | mat("gun_steel", color=steel, metallic=0.8, roughness=0.35)
+barrel = cyl(0.012, 0.34, segs=20, axis=x, at=(0.115 + 0.17, 0, rz + 0.012))
+  | mat("gun_steel", color=steel, metallic=0.8, roughness=0.35)
+muzzle = cyl(0.0145, 0.025, segs=20, axis=x, at=(0.115 + 0.34 - 0.0125, 0, rz + 0.012))
+  | mat("gun_dark", color=dark, metallic=0.6, roughness=0.5)
+tube = cyl(0.010, 0.28, segs=16, axis=x, at=(0.115 + 0.14, 0, rz - 0.014))
+  | mat("gun_dark", color=dark, metallic=0.6, roughness=0.5)
+pump = cyl(0.017, 0.12, segs=16, axis=x, at=(0.25, 0, rz - 0.014)) | scale(1, 1, 1.1)
+  | mat("pump_wood", color=wood, roughness=0.7)
+stock = box(0.17, 0.026, 0.038, at=(-0.14, 0, rz - 0.012)) | bevel(sharp, 0.004) | rot(0, -5, 0)
+  | mat("grip_polymer", color=dark, roughness=0.8)
+butt = box(0.02, 0.032, 0.085, at=(-0.228, 0, rz - 0.03)) | bevel(vertical, 0.005)
+  | mat("butt_pad", color=(0.05, 0.05, 0.05), roughness=0.9)
+sight = box(0.012, 0.004, 0.008, at=(0.44, 0, rz + 0.027))
+  | mat("sight_orange", color=(0.95, 0.45, 0.1), roughness=0.5)
