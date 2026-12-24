@@ -42,7 +42,7 @@ we decide the character goes in the game.
 ```
 blender -b --factory-startup -P tools/blender/build_character.py -- \
     assets/characters/human.runner_f.json assets/characters/runner_f.glb \
-    --anim idle=idle@brisk --anim run=run \
+    --anim idle=idle@brisk --anim run=walk@brisk \
     --item clothes/shoes06/shoes06.mhclo assets/characters/items/shoes06.glb
 ```
 
@@ -81,6 +81,12 @@ floor, blade angled down and forward. The hand is turned the anatomical way: the
 forearm does most of the palm-down twist (`FOREARM_TWIST_SHARE`) and the wrist
 bend is capped (`WRIST_MAX_DEG`), so the wrist never folds; `BLADE_DIR` is aimed
 as closely as that allows.
+
+`run` is a **fast walk** (Moveset's `walk@brisk`): the game has no sprint, only
+this walk and dashes. `sword_walk` (`SWORD_WALK_CLIPS`, `WALK_*` constants) holds
+the sword arm out and slightly back, steady with a small sway per step, palm
+toward the thigh, the blade leaning down and outward; the free arm keeps the
+walk's swing (thumb-up fist).
 
 Each hand has a non-deforming **grip bone** (`mixamorig:RightHandGrip`,
 `…LeftHandGrip`) at the handle centre: +Y along the handle toward the index

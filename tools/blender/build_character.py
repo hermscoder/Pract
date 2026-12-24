@@ -3,7 +3,7 @@
 Run (headless):
   blender -b --factory-startup -P tools/blender/build_character.py -- \
       assets/characters/human.runner_f.json assets/characters/runner_f.glb \
-      [--anim idle=idle@brisk --anim run=run ...] \
+      [--anim idle=idle@brisk --anim run=walk@brisk ...] \
       [--item clothes/shoes06/shoes06.mhclo assets/characters/items/shoes06.glb ...]
 
 Outputs
@@ -505,6 +505,53 @@ def sword_idle(rig, act):
     print("SWORD_IDLE", act.name, "frames", f0, f1)
 
 
+# Sword walk (`run`): there is no sprint in this game, the move is a fast walk
+# (Moveset's walk@brisk). The sword arm is held out to the side, nearly
+# straight and steady, the blade leaning down and outward (palm toward the thigh,
+# as a hanging arm does); the free arm keeps
+# the walk's swing. Targets ride on the hips so the hand follows the bob.
+SWORD_WALK_CLIPS = ("run",)
+WALK_LEAN_DEG = 4.0                        # torso leans forward
+WALK_SWORD_HAND = (0.33, 0.04, -0.13)      # wrist from the hip joint: out, up, forward
+WALK_BLADE_DIR = (0.55, -0.8, 0.25)        # blade: out, up, forward (normalized)
+WALK_PALM_DIR = (-1.0, -0.3, 0.0)          # palm faces the thigh (arm hanging, thumb forward)
+WALK_SWAY = 0.012                          # m the held hand sways with each step
+
+
+def sword_walk(rig, act):
+    """Hold the sword arm out and steady over every frame of `act`."""
+    from mathutils import Matrix
+    scene, b, pbs = bpy.context.scene, rig.data.bones, rig.pose.bones
+    up, fwd, left = _body_axes(rig)
+    hips_rest = b["mixamorig:Hips"].matrix_local
+    o = -left if SWORD_SIDE == "Right" else left
+    hipj = b["mixamorig:%sUpLeg" % SWORD_SIDE].head_local
+    target_local = hips_rest.inverted() @ (hipj + o * WALK_SWORD_HAND[0] + up * WALK_SWORD_HAND[1]
+                                           + fwd * WALK_SWORD_HAND[2])
+    blade = (o * WALK_BLADE_DIR[0] + up * WALK_BLADE_DIR[1] + fwd * WALK_BLADE_DIR[2]).normalized()
+    palm = (o * WALK_PALM_DIR[0] + up * WALK_PALM_DIR[1] + fwd * WALK_PALM_DIR[2]).normalized()
+    g_axis, g_palm = _grip_axes_local(rig, SWORD_SIDE)
+    grip_local = _frame3(g_axis, g_palm)
+    rig.animation_data.action = act
+    f0, f1 = int(act.frame_range[0]), int(act.frame_range[1])
+    hips, spine = pbs["mixamorig:Hips"], pbs["mixamorig:Spine"]
+    arm, fore, hand = (pbs["mixamorig:%s%s" % (SWORD_SIDE, n)] for n in ("Arm", "ForeArm", "Hand"))
+    for f in range(f0, f1 + 1):
+        t = (f - f0) / max(1, f1 - f0)
+        scene.frame_set(f)
+        _rotate(spine, Matrix.Rotation(math.radians(WALK_LEAN_DEG), 3, up.cross(fwd).normalized()))
+        hm = hips.matrix
+        hr = hm.to_3x3() @ hips_rest.to_3x3().inverted()
+        sway = hr @ (fwd * WALK_SWAY * math.sin(4 * math.pi * t))   # two steps per loop
+        _two_bone(arm, fore, hm @ target_local + sway, hr @ (o * 0.4 - fwd))
+        want = _frame3(hr @ blade, hr @ palm)
+        _natural_wrist(fore, hand, want @ grip_local.inverted())
+        for pb in (spine, arm, fore, hand):
+            _key_rot(pb, f)
+    rig.animation_data.action = None
+    print("SWORD_WALK", act.name, "frames", f0, f1)
+
+
 def add_grip_bones(rig):
     """Non-deforming bone per hand at the handle centre: Y along the handle (toward
     the index finger = blade side), X along the fingers (edge side). Weapons attach
@@ -581,6 +628,8 @@ def bake_animations(rig, anims):
             sword_idle(rig, act)
         if act.name in THUMB_UP_CLIPS:
             thumb_up_fists(rig, act)
+        if act.name in SWORD_WALK_CLIPS:
+            sword_walk(rig, act)
     print("ANIMATIONS", sorted(a.name for a in keep))
 
 
