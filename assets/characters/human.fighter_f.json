@@ -2,10 +2,10 @@
     "name": "fighter_f",
     "phenotype": {
         "gender": 0.0,
-        "age": 0.5,
+        "age": 0.6,
         "muscle": 0.5,
         "weight": 0.62,
-        "height": 0.59,
+        "height": 0.596,
         "proportions": 0.6,
         "cupsize": 0.6,
         "firmness": 0.55,
@@ -23,7 +23,7 @@
     "eyes": "low-poly/low-poly.mhclo",
     "eyes_material_type": "MAKESKIN",
     "eyes_material_settings": {},
-    "eyebrows": "eyebrow002/eyebrow002.mhclo",
+    "eyebrows": "eyebrow008/eyebrow008.mhclo",
     "eyelashes": "eyelashes02/eyelashes02.mhclo",
     "hair": "ponytail01/ponytail01.mhclo",
     "teeth": "",
@@ -36,23 +36,23 @@
     "targets": [
         {
             "target": "head-round",
-            "value": 0.45
+            "value": 0.55
         },
         {
             "target": "head-fat-incr",
-            "value": 0.25
+            "value": 0.35
         },
         {
             "target": "l-cheek-volume-incr",
-            "value": 0.45
+            "value": 0.65
         },
         {
             "target": "r-cheek-volume-incr",
-            "value": 0.45
+            "value": 0.65
         },
         {
             "target": "chin-width-incr",
-            "value": 0.2
+            "value": 0.3
         },
         {
             "target": "mouth-scale-horiz-incr",
@@ -60,23 +60,59 @@
         },
         {
             "target": "mouth-lowerlip-volume-incr",
-            "value": 0.2
+            "value": 0.35
         },
         {
             "target": "mouth-upperlip-volume-incr",
-            "value": 0.15
-        },
-        {
-            "target": "l-eye-scale-incr",
-            "value": 0.15
-        },
-        {
-            "target": "r-eye-scale-incr",
-            "value": 0.15
+            "value": 0.3
         },
         {
             "target": "nose-width2-incr",
             "value": 0.15
+        },
+        {
+            "target": "head-scale-horiz-incr",
+            "value": 0.4
+        },
+        {
+            "target": "chin-height-decr",
+            "value": 0.15
+        },
+        {
+            "target": "neck-double-incr",
+            "value": 0.35
+        },
+        {
+            "target": "nose-scale-horiz-incr",
+            "value": 0.3
+        },
+        {
+            "target": "nose-point-width-incr",
+            "value": 0.6
+        },
+        {
+            "target": "nose-flaring-incr",
+            "value": 0.3
+        },
+        {
+            "target": "nose-volume-incr",
+            "value": 0.2
+        },
+        {
+            "target": "mouth-angles-up",
+            "value": 0.35
+        },
+        {
+            "target": "l-eye-eyefold-down",
+            "value": 0.3
+        },
+        {
+            "target": "r-eye-eyefold-down",
+            "value": 0.3
+        },
+        {
+            "target": "eyebrows-trans-down",
+            "value": 0.2
         }
     ],
     "expressions": [],
@@ -108,6 +144,30 @@
                     0.07,
                     0.045
                 ]
+            ],
+            "female_casualsuit01": [
+                [
+                    0.012,
+                    0.012,
+                    0.015
+                ],
+                [
+                    0.07,
+                    0.07,
+                    0.08
+                ]
+            ],
+            "Eyes": [
+                [
+                    0.03,
+                    0.015,
+                    0.008
+                ],
+                [
+                    0.3,
+                    0.17,
+                    0.08
+                ]
             ]
         },
         "skin_tint": [
@@ -115,24 +175,130 @@
             0.93,
             0.85
         ],
-        "freckles": {
-            "count": 170,
-            "seed": 7,
-            "color": [
-                0.45,
-                0.29,
-                0.19
-            ],
-            "radius_px": [
-                1.2,
-                2.8
-            ],
-            "opacity": 0.38
-        },
+        "freckles": [
+            {
+                "count": 220,
+                "seed": 7,
+                "color": [
+                    0.47,
+                    0.31,
+                    0.21
+                ],
+                "radius_px": [
+                    1.0,
+                    2.2
+                ],
+                "opacity": 0.32,
+                "regions": {
+                    "mixamorig:Head": 1.0
+                },
+                "facing": 0.35
+            },
+            {
+                "count": 480,
+                "seed": 11,
+                "color": [
+                    0.32,
+                    0.18,
+                    0.13
+                ],
+                "radius_px": [
+                    1.2,
+                    3.4
+                ],
+                "opacity": 0.75,
+                "regions": {
+                    "mixamorig:Neck": 0.35,
+                    "mixamorig:Spine2": 0.4,
+                    "mixamorig:LeftShoulder": 0.12,
+                    "mixamorig:RightShoulder": 0.13
+                },
+                "facing": 0.2
+            },
+            {
+                "count": 14,
+                "seed": 3,
+                "color": [
+                    0.22,
+                    0.12,
+                    0.09
+                ],
+                "radius_px": [
+                    2.0,
+                    3.2
+                ],
+                "opacity": 0.85,
+                "regions": {
+                    "mixamorig:Head": 0.5,
+                    "mixamorig:Neck": 0.5
+                },
+                "facing": 0.3
+            }
+        ],
         "alpha_clip": [
             "Eyebrows",
             "Eyelashes"
         ],
-        "alpha_boost": 1.8
+        "alpha_boost": 1.5,
+        "trim": {
+            "female_casualsuit01": {}
+        },
+        "decals": [
+            {
+                "image": "looks/fighter_f/roma.png",
+                "bone": "mixamorig:LeftShoulder",
+                "t": 0.55,
+                "toward": "front",
+                "up": "world",
+                "size": [
+                    0.08,
+                    0.028
+                ],
+                "offset": [
+                    -0.045,
+                    0.0,
+                    0.03
+                ],
+                "rotate_deg": 0,
+                "opacity": 0.85
+            },
+            {
+                "image": "looks/fighter_f/vine.png",
+                "bone": "mixamorig:RightArm",
+                "t": 0.35,
+                "toward": "out",
+                "up": "bone",
+                "size": [
+                    0.15,
+                    0.25
+                ],
+                "offset": [
+                    0,
+                    0,
+                    0.025
+                ],
+                "opacity": 0.75
+            },
+            {
+                "image": "looks/fighter_f/vine_back.png",
+                "bone": "mixamorig:RightShoulder",
+                "t": 0.6,
+                "toward": "back",
+                "up": "world",
+                "size": [
+                    0.2,
+                    0.16
+                ],
+                "offset": [
+                    0,
+                    -0.02,
+                    0
+                ],
+                "opacity": 0.8
+            }
+        ],
+        "recolor_saturated_only": [
+            "Eyes"
+        ]
     }
 }

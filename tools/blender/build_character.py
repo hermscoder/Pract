@@ -745,16 +745,26 @@ def hide_covered(meshes, object_type, only=None):
 
 
 # Look: optional "look" block in the preset (MPFB ignores it). Edits copies of
-# the textures, so presets without it build exactly as before.
-#   "recolor": {"Hair": [[dark rgb], [light rgb]], "Eyebrows": [...]}
-#       brightness of the original texture is remapped dark -> light (keeps strands)
+# the textures (and trims clothes), so presets without it build exactly as before.
+#   "recolor": {"Hair": [[dark rgb], [light rgb]], "female_sportsuit01": [...]}
+#       key = layer type or part of an object's name; the texture's brightness is
+#       remapped dark -> light (keeps strands, folds)
+#   "recolor_saturated_only": ["Eyes"]  only coloured pixels (iris), weighted by saturation
 #   "skin_tint": [r, g, b]       multiplies the body's skin texture
-#   "freckles": {"count": n, "seed": s, "color": [r, g, b], "radius_px": [a, b],
-#                "opacity": o}   dots on the front of the face, neck and upper chest
+#   "freckles": [{"count": n, "seed": s, "color": [r, g, b], "radius_px": [a, b],
+#                 "opacity": o, "regions": {bone: share}, "facing": f}, ...]
+#       dots on body faces whose dominant bone is a region bone and that face
+#       forward at least `facing` (-1 = all round); several specs layer (moles)
+#   "decals": [{"image": png, "bone": b, "t": 0..1 along the bone, "toward":
+#               front|back|out|in, "up": bone|world, "rotate_deg": r,
+#               "size": [w, h] m, "offset": [out, up, fwd] m, "opacity": o}, ...]
+#       projects a PNG (tattoo) onto the skin from that side of the bone
+#   "trim": {"female_casualsuit01": {TANK overrides}}  cut a shirt into a strappy
+#       scoop-neck tank top (see TANK)
 #   "alpha_clip": ["Eyebrows", ...]  hard-edged alpha instead of blending, so the
 #       engine's transparency sorting can't wash a brow out
 #   "alpha_boost": k             scales the alpha of recolored clipped layers (fuller brows)
-FRECKLE_BONES = (("mixamorig:Head", 0.55), ("mixamorig:Neck", 0.2), ("mixamorig:Spine2", 0.25))
+FRECKLE_REGIONS = {"mixamorig:Head": 0.55, "mixamorig:Neck": 0.2, "mixamorig:Spine2": 0.25}
 
 
 def _diffuse_nodes(obj):
@@ -785,34 +795,40 @@ def _store(node, arr, name):
     node.image = img
 
 
-def _freckle_uvs(body, rig, spec):
-    """Random UV points over the front of the face, neck and upper chest."""
-    import random
-    rnd = random.Random(spec.get("seed", 1))
-    up, fwd, _ = _body_axes(rig)
-    groups = {g.index: g.name for g in body.vertex_groups}
-    me = body.data
-    uv = me.uv_layers.active.data
-    head_z = rig.data.bones["mixamorig:Head"].head_local.z
-    picks = {name: [] for name, _ in FRECKLE_BONES}
+def _dominant_bones(obj):
+    """Per polygon: the vertex group with the largest summed weight."""
+    groups = {g.index: g.name for g in obj.vertex_groups}
+    me = obj.data
+    out = []
     for poly in me.polygons:
-        if poly.normal.dot(fwd) < 0.35:
-            continue
         w = {}
         for vi in poly.vertices:
             for g in me.vertices[vi].groups:
                 n = groups.get(g.group)
                 w[n] = w.get(n, 0.0) + g.weight
-        if not w:
-            continue
-        top = max(w, key=w.get)
-        if top not in picks:
+        out.append(max(w, key=w.get) if w else None)
+    return out
+
+
+def _freckle_uvs(body, rig, spec):
+    """Random UV points over the faces of the spec's regions."""
+    import random
+    rnd = random.Random(spec.get("seed", 1))
+    up, fwd, _ = _body_axes(rig)
+    regions = spec.get("regions", FRECKLE_REGIONS)
+    facing = spec.get("facing", 0.35)
+    me = body.data
+    uv = me.uv_layers.active.data
+    head_z = rig.data.bones["mixamorig:Head"].head_local.z
+    picks = {name: [] for name in regions}
+    for poly, top in zip(me.polygons, _dominant_bones(body)):
+        if top not in picks or poly.normal.dot(fwd) < facing:
             continue
         if top == "mixamorig:Head" and poly.center.z > head_z + 0.12:   # forehead/hairline: keep it sparse
             continue
         picks[top].append(poly)
     pts = []
-    for name, share in FRECKLE_BONES:
+    for name, share in regions.items():
         polys = picks[name]
         if not polys:
             continue
@@ -826,6 +842,205 @@ def _freckle_uvs(body, rig, spec):
             u0, u1, u2 = uv[li[0]].uv, uv[li[1]].uv, uv[li[2]].uv
             pts.append((u0 + (u1 - u0) * a + (u2 - u0) * b, rnd.random()))
     return pts
+
+
+def _paint_freckles(px, body, rig, spec):
+    import numpy as np
+    H, W = px.shape[:2]
+    col = np.array(spec.get("color", (0.35, 0.22, 0.15)), dtype=np.float32)
+    r0, r1 = spec.get("radius_px", (2.0, 4.5))
+    op = spec.get("opacity", 0.6)
+    pts = _freckle_uvs(body, rig, spec)
+    for uvp, k in pts:
+        cx, cy = uvp.x * W, uvp.y * H
+        r = r0 + (r1 - r0) * k * k                  # mostly small, a few bigger
+        x0, x1 = int(max(cx - 2 * r, 0)), int(min(cx + 2 * r + 1, W))
+        y0, y1 = int(max(cy - 2 * r, 0)), int(min(cy + 2 * r + 1, H))
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        a = op * (0.6 + 0.4 * k) * np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * (r * 0.6) ** 2))
+        px[y0:y1, x0:x1, :3] = px[y0:y1, x0:x1, :3] * (1 - a[..., None]) + col * a[..., None]
+    return len(pts)
+
+
+def _decal_frame(rig, spec):
+    """Centre, right, up and toward-projector unit vectors (armature space)."""
+    up_w, fwd, left = _body_axes(rig)
+    bone = rig.data.bones[spec["bone"]]
+    axis = (bone.tail_local - bone.head_local).normalized()
+    centre = bone.head_local + (bone.tail_local - bone.head_local) * spec.get("t", 0.5)
+    out = left if spec["bone"].startswith("mixamorig:Left") else -left
+    off = spec.get("offset", (0, 0, 0))
+    centre = centre + out * off[0] + up_w * off[1] + fwd * off[2]
+    toward = {"front": fwd, "back": -fwd, "out": out, "in": -out}[spec.get("toward", "front")]
+    up = -axis if spec.get("up", "bone") == "bone" else up_w
+    toward = (toward - up * toward.dot(up)).normalized()
+    right = up.cross(toward).normalized()
+    ang = math.radians(spec.get("rotate_deg", 0.0))
+    right, up = right * math.cos(ang) + up * math.sin(ang), up * math.cos(ang) - right * math.sin(ang)
+    return centre, right, up, toward
+
+
+def _paint_decal(px, body, rig, spec, base_dir):
+    """Project a PNG onto the skin texture: rasterize each facing triangle in UV
+    space and look the decal up at the texel's 3D position."""
+    import numpy as np
+    path = spec["image"] if os.path.isabs(spec["image"]) else os.path.join(base_dir, spec["image"])
+    img = bpy.data.images.load(path, check_existing=True)
+    img.colorspace_settings.name = "sRGB"
+    dec = _pixels(img)                                # bottom row first, like v
+    bpy.data.images.remove(img)
+    dh, dw = dec.shape[:2]
+    H, W = px.shape[:2]
+    centre, right, up, toward = _decal_frame(rig, spec)
+    sw, sh = spec["size"]
+    op = spec.get("opacity", 0.85)
+    to_arm = rig.matrix_world.inverted() @ body.matrix_world
+    me = body.data
+    uv = me.uv_layers.active.data
+    co = [to_arm @ v.co for v in me.vertices]
+    nrm = to_arm.to_3x3()
+    painted = 0
+    for poly in me.polygons:
+        if (nrm @ poly.normal).normalized().dot(toward) < 0.1:
+            continue
+        vs = [co[i] for i in poly.vertices]
+        loc = [((p - centre).dot(right) / sw + 0.5, (p - centre).dot(up) / sh + 0.5, (p - centre).dot(toward)) for p in vs]
+        if all(l[0] < 0 for l in loc) or all(l[0] > 1 for l in loc) or all(l[1] < 0 for l in loc) or all(l[1] > 1 for l in loc):
+            continue
+        if max(l[2] for l in loc) < -0.01:            # the far side of the limb
+            continue
+        li = list(poly.loop_indices)
+        for k in range(1, len(li) - 1):
+            tri = (0, k, k + 1)
+            uvs = np.array([[uv[li[j]].uv.x * W, uv[li[j]].uv.y * H] for j in tri])
+            dl = np.array([[loc[j][0], loc[j][1]] for j in tri])
+            x0, y0 = np.floor(uvs.min(0)).astype(int)
+            x1, y1 = np.ceil(uvs.max(0)).astype(int)
+            x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, W - 1), min(y1, H - 1)
+            if x1 < x0 or y1 < y0:
+                continue
+            yy, xx = np.mgrid[y0:y1 + 1, x0:x1 + 1]
+            (ax, ay), (bx, by), (cx, cy) = uvs
+            den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if abs(den) < 1e-9:
+                continue
+            l0 = ((by - cy) * (xx + 0.5 - cx) + (cx - bx) * (yy + 0.5 - cy)) / den
+            l1 = ((cy - ay) * (xx + 0.5 - cx) + (ax - cx) * (yy + 0.5 - cy)) / den
+            l2 = 1 - l0 - l1
+            inside = (l0 >= -0.02) & (l1 >= -0.02) & (l2 >= -0.02)
+            u = l0 * dl[0, 0] + l1 * dl[1, 0] + l2 * dl[2, 0]
+            v = l0 * dl[0, 1] + l1 * dl[1, 1] + l2 * dl[2, 1]
+            inside &= (u >= 0) & (u < 1) & (v >= 0) & (v < 1)
+            if not inside.any():
+                continue
+            iu = np.clip((u * dw).astype(int), 0, dw - 1)
+            iv = np.clip((v * dh).astype(int), 0, dh - 1)
+            s = dec[iv, iu]
+            a = s[..., 3] * op * inside
+            px[y0:y1 + 1, x0:x1 + 1, :3] = px[y0:y1 + 1, x0:x1 + 1, :3] * (1 - a[..., None]) + s[..., :3] * a[..., None]
+            painted += int(inside.sum())
+    return painted
+
+
+TANK = {"strap_in": 0.075, "strap_w": 0.014, "armhole": (0.062, 0.12), "front_drop": 0.07,
+        "back_drop": 0.06, "neck_rise": 0.06, "top_only": 0.45}
+
+
+def _tank_cover(rig, spec):
+    """f(point in armature space) -> True where a strappy scoop-neck tank still
+    covers. Sleeves, armholes, the neckline and the shoulder tops come off."""
+    t = dict(TANK, **spec)
+    up, fwd, left = _body_axes(rig)
+    b = rig.data.bones
+    mid = b["mixamorig:Spine2"].head_local
+    sh = {sd: b["mixamorig:%sArm" % sd].head_local for sd in ("Left", "Right")}
+    zs = (sh["Left"].dot(up) + sh["Right"].dot(up)) * 0.5
+    half = abs((sh["Left"] - mid).dot(left))           # midline -> shoulder joint
+    xs = half - t["strap_in"]                            # strap centre line
+    rx, rz = t["armhole"]
+
+    def covered(p):
+        q = p - mid
+        z = p.dot(up) - zs
+        if z < -t["top_only"]:
+            return True                                  # trousers / hem: untouched
+        x = q.dot(left)
+        ax = abs(x)
+        xr = ax - half                                   # + = outward of the shoulder joint
+        if xr > 0.0 and z > -0.32:
+            return False                                 # sleeve
+        if z > -rz and xr > -rx * min((z + rz) / (rz + t["neck_rise"]), 1.0):
+            return False                                 # armhole: strap edge down to the armpit
+        w = min(max(0.5 + q.dot(fwd) / 0.12, 0.0), 1.0)  # back -> front, blended round the sides
+        drop = t["back_drop"] + (t["front_drop"] - t["back_drop"]) * w
+        neck = -drop + (drop + t["neck_rise"]) * min(ax / xs, 1.0) ** 2
+        if z < neck:
+            return True                                  # body of the tank
+        return abs(ax - xs) < t["strap_w"]               # above the neckline: only straps
+
+    return covered
+
+
+def trim_clothes(character, rig, look):
+    """Cut garments per look.trim into a strappy tank top: split every edge where
+    it crosses the shape's border (found by bisection), join the splits across
+    each face, then delete the outside. Run before hide_covered so the skin under
+    the cut-away parts stays."""
+    import bmesh
+    for obj in character:
+        spec = next((v for k, v in look.get("trim", {}).items() if k in obj.name), None)
+        if obj.type != "MESH" or spec is None:
+            continue
+        covered = _tank_cover(rig, spec)
+        to_arm = rig.matrix_world.inverted() @ obj.matrix_world
+        inside = lambda v: covered(to_arm @ v.co)
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        # One subdivision near the border: a smoother cut line.
+        border = [e for e in bm.edges if inside(e.verts[0]) != inside(e.verts[1])]
+        near = {f for e in border for v in e.verts for f in v.link_faces}
+        edges = {e for f in near for e in f.edges}
+        bmesh.ops.subdivide_edges(bm, edges=list(edges), cuts=1, use_grid_fill=True)
+        cuts = []
+        for e in [e for e in bm.edges if inside(e.verts[0]) != inside(e.verts[1])]:
+            a, b = e.verts
+            ia = inside(a)
+            lo, hi = 0.0, 1.0                   # fraction from a toward b
+            for _ in range(12):
+                mid = (lo + hi) * 0.5
+                if covered(to_arm @ a.co.lerp(b.co, mid)) == ia:
+                    lo = mid
+                else:
+                    hi = mid
+            _, v = bmesh.utils.edge_split(e, a, (lo + hi) * 0.5)
+            cuts.append(v)
+        cutset = set(cuts)
+        pairs = []
+        for f in {f for v in cuts for f in v.link_faces}:
+            vs = [v for v in f.verts if v in cutset]
+            if len(vs) == 2:
+                pairs.append(vs)
+        for a, b in pairs:
+            shared = set(a.link_faces) & set(b.link_faces)
+            if shared and not any(e for e in a.link_edges if e.other_vert(a) is b):
+                bmesh.ops.connect_verts(bm, verts=[a, b])
+        touched = list({f for v in cuts for f in v.link_faces})
+        bmesh.ops.triangulate(bm, faces=touched)        # faces the join missed: split them too
+        out = {v for v in bm.verts if v not in cutset and not inside(v)}
+        gone = [f for f in bm.faces if any(v in out for v in f.verts)]
+        bmesh.ops.delete(bm, geom=gone, context="FACES")
+        bm.normal_update()
+        for v in bm.verts:                              # skin near the new edges isn't hidden:
+            v.co += v.normal * spec.get("inflate", 0.004)   # lift the fabric off it
+        bm.to_mesh(obj.data)
+        bm.free()
+        obj.data.update()
+        tag = obj.name.split(".")[-1].lower()
+        for other in character:
+            for m in [m for m in other.modifiers if m.type == "MASK"]:
+                if tag in (m.vertex_group or "").lower() or tag in m.name.lower():
+                    other.modifiers.remove(m)   # its delete group hid the arms
+        print("LOOK trim", obj.name, "cut edges", len(cuts), "faces", len(obj.data.polygons))
 
 
 def _alpha_clip(obj):
@@ -874,7 +1089,7 @@ def _face_out(obj, rig):
     return len(bad)
 
 
-def apply_look(character, object_type, rig, look):
+def apply_look(character, object_type, rig, look, base_dir):
     import numpy as np
     recolor = look.get("recolor", {})
     for obj in character:
@@ -885,38 +1100,37 @@ def apply_look(character, object_type, rig, look):
             _alpha_clip(obj)
             flipped = _face_out(obj, rig)
             print("LOOK alpha clip", obj.name, "flipped", flipped, "inward faces")
-        if kind in recolor:
-            dark, light = (np.array(c, dtype=np.float32) for c in recolor[kind])
+        key = next((k for k in recolor if k == kind or k in obj.name), None)
+        if key:
+            dark, light = (np.array(c, dtype=np.float32) for c in recolor[key])
             for mat, node in _diffuse_nodes(obj):
                 px = _pixels(node.image)
                 lum = px[..., 0] * 0.3 + px[..., 1] * 0.59 + px[..., 2] * 0.11
                 lum = lum / max(float(lum.max()), 1e-4)
-                px[..., :3] = dark + (light - dark) * lum[..., None]
+                new = dark + (light - dark) * lum[..., None]
+                if key in look.get("recolor_saturated_only", ()):    # e.g. an iris, not the white
+                    rgb = px[..., :3]
+                    sat = (rgb.max(-1) - rgb.min(-1)) / np.maximum(rgb.max(-1), 1e-4)
+                    m = np.clip((sat - 0.15) / 0.15, 0, 1)[..., None]
+                    new = px[..., :3] * (1 - m) + new * m
+                px[..., :3] = new
                 if kind in look.get("alpha_clip", ()):          # clipping thins faint strands: fill them in
                     px[..., 3] = np.clip(px[..., 3] * look.get("alpha_boost", 1.0), 0, 1)
-                _store(node, px, "%s_%s_look" % (obj.name, kind))
-            print("LOOK recolor", obj.name, kind)
-        if kind in ("Basemesh", "Proxymeshes") and ("skin_tint" in look or "freckles" in look):
+                _store(node, px, "%s_%s_look" % (obj.name, key))
+            print("LOOK recolor", obj.name, key)
+        skin_keys = ("skin_tint", "freckles", "decals")
+        if kind in ("Basemesh", "Proxymeshes") and any(k in look for k in skin_keys):
             for mat, node in _diffuse_nodes(obj)[:1]:
                 px = _pixels(node.image)
                 if "skin_tint" in look:
                     px[..., :3] *= np.array(look["skin_tint"], dtype=np.float32)
-                spec = look.get("freckles")
-                if spec:
-                    H, W = px.shape[:2]
-                    col = np.array(spec.get("color", (0.35, 0.22, 0.15)), dtype=np.float32)
-                    r0, r1 = spec.get("radius_px", (2.0, 4.5))
-                    op = spec.get("opacity", 0.6)
-                    pts = _freckle_uvs(obj, rig, spec)
-                    for uvp, k in pts:
-                        cx, cy = uvp.x * W, uvp.y * H
-                        r = r0 + (r1 - r0) * k * k                  # mostly small, a few bigger
-                        x0, x1 = int(max(cx - 2 * r, 0)), int(min(cx + 2 * r + 1, W))
-                        y0, y1 = int(max(cy - 2 * r, 0)), int(min(cy + 2 * r + 1, H))
-                        yy, xx = np.mgrid[y0:y1, x0:x1]
-                        a = op * (0.6 + 0.4 * k) * np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * (r * 0.6) ** 2))
-                        px[y0:y1, x0:x1, :3] = px[y0:y1, x0:x1, :3] * (1 - a[..., None]) + col * a[..., None]
-                    print("LOOK freckles", obj.name, len(pts), "on", W, "x", H)
+                specs = look.get("freckles", [])
+                for spec in specs if isinstance(specs, list) else [specs]:
+                    n = _paint_freckles(px, obj, rig, spec)
+                    print("LOOK freckles", obj.name, n, "on", px.shape[1], "x", px.shape[0])
+                for spec in look.get("decals", ()):
+                    n = _paint_decal(px, obj, rig, spec, base_dir)
+                    print("LOOK decal", spec["image"], "texels", n)
                 _store(node, np.clip(px, 0, 1), obj.name + "_skin_look")
 
 
@@ -967,11 +1181,13 @@ def main():
     if os.environ.get("GRIP_PROBE"):    # debug: a handle-sized rod in each grip
         add_grip_probes(rig)
     character = [rig] + [o for o in rig.children if o.type == "MESH"]
+    look = json.load(open(preset)).get("look")
+    if look and look.get("trim"):
+        trim_clothes(character, rig, look)          # before hiding: skin under cut sleeves stays
     hide_covered(character[1:], OS.get_object_type)
     make_opaque(character, OS.get_object_type)
-    look = json.load(open(preset)).get("look")
     if look:
-        apply_look(character, OS.get_object_type, rig, look)
+        apply_look(character, OS.get_object_type, rig, look, os.path.dirname(os.path.abspath(preset)))
     export_glb(out, character, animations=bool(anims))
 
     # Equipment items: fit each to the same body, export with the skeleton only.

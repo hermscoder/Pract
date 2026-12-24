@@ -60,19 +60,30 @@ blender -b --factory-startup -P tools/blender/build_character.py -- \
 ```
 
 Characters: `runner_f` (lean, ponytail) and `fighter_f` (a clone of runner_f
-with a fuller figure, rounder face, dark-brown ponytail, dark thick brows,
-warmer skin and freckles).
+with a fuller figure, round wide face, dark-brown ponytail, thick soft-arched
+brows, dark-brown eyes, warm skin, freckles and moles on the face, neck and
+chest, a black strappy tank top and black trousers, and tattoos: "roma" on the
+left collarbone and a fine-line vine over the right shoulder and arm).
 Build fighter_f the same way with `human.fighter_f.json` -> `fighter_f.glb`.
-Both are 1.73 m: a fuller body grows taller on the same `height` value, so
-fighter_f uses 0.59 (runner_f 0.65). Keep new characters at 1.73 m.
+Both are 1.73 m: body shape and age change the height a `height` value gives,
+so fighter_f uses 0.596 (runner_f 0.65). Keep new characters at 1.73 m.
 
 **Look block.** A preset may carry a `look` block (MPFB ignores it; the build
-applies it to copies of the textures, so presets without it are unaffected):
-`recolor` (remap a layer's texture, e.g. Hair or Eyebrows, from a dark to a
-light colour, keeping the strand detail), `skin_tint`, `freckles` (count,
-seed, colour, size, opacity; dots on the front of the face, neck and upper
-chest), `alpha_clip` (hard-edged alpha for thin layers, made matte, with no
-normal map: blending let the engine wash a brow out) and `alpha_boost`.
+applies it to copies of the textures and meshes, so presets without it are
+unaffected; the full key list is at the top of the look section in
+`build_character.py`):
+- `recolor`: remap a layer's texture (by type, e.g. Hair, or by part of the
+  object's name, e.g. a garment) from a dark to a light colour, keeping the
+  detail. `recolor_saturated_only` limits it to coloured pixels (an iris).
+- `skin_tint`; `freckles`: a list of dot layers (count, seed, colour, size,
+  opacity, body regions by bone, how far they must face forward).
+- `decals`: PNGs projected onto the skin from one side of a bone (tattoos).
+  fighter_f's are drawn by `tools/blender/make_tattoos.py` into
+  `assets/characters/looks/fighter_f/`.
+- `trim`: cut a shirt into a strappy scoop-neck tank top (`TANK` shape). The
+  mesh is split exactly along the shape and lifted 4 mm off the skin.
+- `alpha_clip` (hard-edged alpha for thin layers, made matte, with no normal
+  map: blending let the engine wash a brow out) and `alpha_boost`.
 
 Space: next animation. I: cycle the items in `assets/characters/items/`
 (each replaces the worn mesh of the same slot).
