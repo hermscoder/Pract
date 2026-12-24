@@ -43,9 +43,10 @@ const ACTIONS := {
 	# Recovery after a combo stops (ref "shot return"). Movement allowed.
 	&"slash_return": {duration = 0.25},
 	# Airborne slash (ref "jump shot"): no freeze, hit on the click frame (ref).
-	# Length measured from footage: ~0.5 s from click (trail visible +0.03 s,
-	# sweep to +0.27 s, follow-through hold to +0.43 s, recover to +0.5 s).
-	&"jump_slash": {duration = 0.50, hit = 0.0, commit = "start"},
+	# Measured from reference footage (3 jumps, 30 fps): a fixed 0.6 s from the
+	# click whether you land or not; landing doesn't cut it short. Sweep at
+	# +0.07–0.25 s, hold, finishing overhead swing at +0.47–0.57 s.
+	&"jump_slash": {duration = 0.60, hit = 0.0, commit = "start"},
 	# Guard (ref: walk and jump allowed). Ends on release, through guard_end.
 	&"guard": {duration = 0.0},
 	&"guard_end": {duration = 0.08},

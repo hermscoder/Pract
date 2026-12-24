@@ -51,7 +51,7 @@ are used first if they exist (any movement clip + `_gun`).
 |---|---|---|---|---|---|
 | `slash1` … `slash4` | Ground combo hits | | 0.30 / 0.30 / 0.32 / 0.40 s | 0.10 / 0.15 / 0.20 / 0.25 s | `slash1` |
 | `slash_return` | Recovery after a combo | | 0.25 s | | `idle` |
-| `jump_slash` | Slash in the air (see notes below) | | 0.50 s | 0 s (on the click) | `slash1` |
+| `jump_slash` | Slash in the air (see notes below) | | 0.60 s | 0 s (on the click) | `slash1` |
 | `guard` | Holding guard | ✓ | | | |
 | `guard_end` | Lowering guard | | 0.08 s | | `idle` |
 | `uppercut` | Launcher | | 0.55 s | 0.18 s | `slash1` |
@@ -68,12 +68,15 @@ Exact numbers live in `scripts/player/moves.gd` (combat) and `player.gd`
 retimed automatically.
 
 ## Reference notes from footage
-**`jump_slash`** (measured 30 fps, times from the click): sword up on the click;
-**wide horizontal sweep** from +0.03 to +0.27 s while the torso **twists round
-toward the camera** and the legs tuck (one knee up); follow-through held with
-the arms spread to +0.43 s; sword raised overhead while the body turns back to
-face forward, done at +0.5 s. A slash clicked on the way up ends about as you
-land; no special landing pose.
+**`jump_slash`** (measured at 30 fps over 3 jumps, times from the click): sword
+raised on the click; **wide horizontal sweep** at +0.07 to +0.25 s, with the
+torso **twisting round toward the camera** and the legs tucked (one knee up);
+the follow-through is held with the arms spread; a **finishing overhead
+diagonal swing** at +0.47 to +0.57 s; idle at +0.6 s. It always plays the full
+0.6 s: landing mid-slash keeps the tucked air pose on the ground until it ends.
+
+**Jumps** (21 measured): 0.70 to 0.76 s in the air, the same with or without a
+slash. That matches Pract's 0.72 s.
 
 ## Limits for now
 - **One animation layer.** Combat clips play full-body. Shoot/reload/switch are
