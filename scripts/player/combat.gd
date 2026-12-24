@@ -217,7 +217,7 @@ func _try_slash(chain := false) -> void:
 		combo = 0
 		if airborne:
 			player.end_wall_move()
-			player.wall_jump_lock = false
+			player.cancel_wall_flip()
 			_start(&"air_massive")
 		else:
 			_start(&"charged_slash")
@@ -232,7 +232,7 @@ func _try_slash(chain := false) -> void:
 		_consume_attack()
 		player.end_dash()
 		player.end_wall_move()
-		player.wall_jump_lock = false  # (ref) a slash re-enables tumbling after a wall jump
+		player.cancel_wall_flip()  # (ref) a slash ends the flip and re-enables tumbling
 		combo = 0
 		_start(&"jump_slash")
 		return

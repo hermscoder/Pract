@@ -73,6 +73,24 @@ slashes exist). Values are in `player.gd` → groups "Wall run", "Wall walk",
   - [x] Bumping a wall mid-air without Space doesn't wall-run (automated)
   - [x] Playtested: looks great (2026-12-23)
 
+## Wall climb (any wall) · `needs playtest`
+The reference technique for climbing walls of any height:
+1. Wall walk (run up), keep holding **W**. The flip-off comes with almost no push away.
+2. **Slash** during the flip: it ends the flip with no speed change (reference).
+3. Once you stop rising, if you're still holding W into the wall (within 30°,
+   0.9 m), you **stand against it**: no gravity, running pose. The reference
+   counts this as landed. It lasts as long as W is held.
+4. **Space** from the stand starts a fresh run-up. No run-in speed is needed.
+   Repeat.
+- Releasing W, or losing the wall, drops you. Without the slash the flip
+  plays out and you fall.
+- Each cycle gains about 7.5 m (run-up 3.6 m + flip rise 3.9 m).
+- Values: `player.gd` → group "Wall climb".
+- Acceptance:
+  - [x] Run up → flip → slash → stand → run up again reaches the top of a 12 m wall (automated)
+  - [x] No slash → no stand (automated)
+  - [ ] Playtest: feels like the reference climb
+
 ## Item 6: Wall jump (bounce) · `done`
 - Press Space within **0.2 s** of touching a wall in the air, > 0.3 m above the
   floor, at most once per 0.5 s.

@@ -127,5 +127,6 @@ and you're guarding part of the time.
   landing, or a wall hang clears it.
 - Footage shows climbs made of repeated run-up → backflip → slash (→ guard)
   cycles about 1.2–1.5 s apart, with a still "running" moment against the wall
-  between them. It is still unclear what the player stands on there; see
-  the open question in the session notes.
+  between them. Per the user (2026-12-24), this works on **any** wall. Pract
+  models it as a wall stand: after a slash cancels a wall-walk backflip, holding
+  W into the wall counts as landed, so another run-up can start.

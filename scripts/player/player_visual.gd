@@ -62,6 +62,7 @@ func _ready() -> void:
 	player.state_changed.connect(_on_state_changed)
 	player.combat.shot_fired.connect(_on_shot_fired)
 	player.combat.action_started.connect(func(_a: StringName) -> void: _restart_anim = true)
+	player.combat.action_started.connect(_on_action_started)
 	if model_scene == null:
 		for path: String in MODEL_PATHS:
 			if ResourceLoader.exists(path):
@@ -184,6 +185,8 @@ func _pose_for_state(upright: Basis) -> Basis:
 					deg_to_rad(sword_dash_lean_deg))
 		Player.State.WALL_RUN:
 			return _lean(player.wall_run_dir, player.wall_normal, deg_to_rad(wall_run_tilt_deg))
+		Player.State.WALL_STAND:
+			return Basis.looking_at(-player.wall_normal, Vector3.UP)
 		Player.State.WALL_WALK:
 			var f := -player.wall_normal
 			var right := f.cross(Vector3.UP).normalized()
@@ -274,6 +277,14 @@ func _on_shot_fired(from: Vector3, to: Vector3, hit: bool) -> void:
 	line.top_level = true
 	get_tree().current_scene.add_child(line) if get_tree().current_scene else add_child(line)
 	get_tree().create_timer(0.08).timeout.connect(line.queue_free)
+
+
+## (ref) An air slash cancels a wall jump-off flip.
+func _on_action_started(a: StringName) -> void:
+	if (a == &"jump_slash" or a == &"air_massive") and _flip_t >= 0.0 \
+			and _flip_len != player.dash_duration:
+		_flip_t = -1.0
+		_flip_anim = &""
 
 
 func _on_wall_flipped(kind: Player.WallFlip) -> void:

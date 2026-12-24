@@ -38,6 +38,7 @@ duration below, so the exact clip length doesn't matter. The pose at
 | `roll_forward/back/left/right` | Dash with a **gun** out: a **roll** | | 0.35 s | `roll_forward`, then `dash_*` |
 | `wall_run_left`, `wall_run_right` | Wall run, wall on that side. Body tilted ~60°, feet on the wall | ✓ | up to 1 s | `wall_run` |
 | `wall_walk` | Running straight up a wall | ✓ | up to 0.65 s (measured) | |
+| `wall_stand` | Standing against a wall mid-climb (footage: a running pose) | ✓ | while W held | `run` |
 | `wall_flip_left`, `wall_flip_right` | Cartwheel off the end of a wall run (wall on that side) | | natural | `jump_up` |
 | `wall_flip_back` | Backflip off a wall walk | | natural | `jump_up` |
 | `wall_pop` | Popping up onto a ledge from a wall walk | | natural | `jump_up` |
