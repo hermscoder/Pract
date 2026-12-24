@@ -1,0 +1,89 @@
+# Character pipeline
+
+How Pract's characters, animations and equipment items are made. Everything is
+scripted, so Claude can build and change it while you review in the viewer.
+Pairs with [ANIMATION_CONTRACT.md](ANIMATION_CONTRACT.md), which says what the
+game expects from the model.
+
+## The rule that keeps everything compatible
+
+**One standard humanoid skeleton** (Mixamo bone names, `mixamorig:Hips` …,
+52 bones). The body, every clothing item and every animation are bound to it.
+Any humanoid animation (Moveset, Mixamo, mocap, AI video-to-motion) can be
+retargeted to it, and every item keeps working with every animation.
+
+## Tools (installed once per machine, shared by all projects)
+
+| Tool | What for | License of what we ship |
+|---|---|---|
+| Blender 5.3 (`snap install blender --classic`) | runs the build scripts headless | – |
+| MPFB extension (Blender) | generates the body, skin, eyes, hair, clothes, skeleton | MakeHuman core assets and generated characters: CC0 |
+| MakeHuman system asset pack | hair, eyebrows, eyelashes, clothes, shoes, skins, game-resolution body | CC0 |
+| Moveset Free extension (Blender) | idle/run/strafe/jump/guard… baked onto our skeleton | baked animations are ours, no credit needed |
+| Sculta (MCP) | rigid things: weapons, hats, props, level pieces | ours |
+
+Other asset packs: only CC0 ones. MakeHuman's Hair 02/03 are CC-BY (credit needed).
+
+## Files
+
+| Path | What |
+|---|---|
+| `assets/characters/human.<name>.json` | MPFB preset: body shape, skin, hair, worn clothes, skeleton |
+| `tools/blender/build_character.py` | builds a preset into GLBs |
+| `assets/characters/<name>.glb` | the character: skeleton + meshes + animations |
+| `assets/characters/items/*.glb` | equipment items: skeleton + item mesh only |
+| `scripts/tools/model_viewer.gd` | viewer: plays animations, swaps items |
+
+`assets/characters/player.glb` is what the **game** loads. Don't create it until
+we decide the character goes in the game.
+
+## Build
+
+```
+blender -b --factory-startup -P tools/blender/build_character.py -- \
+    assets/characters/human.runner_f.json assets/characters/runner_f.glb \
+    --anim idle=idle@brisk --anim run=run \
+    --item clothes/shoes06/shoes06.mhclo assets/characters/items/shoes06.glb
+```
+
+- `--anim <contract name>=<Moveset id>` bakes a clip in place (no root motion).
+  Moveset Free ids include `idle@brisk`, `run`, `sprint`, `walk_back`,
+  `strafe_left`, `strafe_right`, `jump_start`, `jump_rise`, `fall_loop`,
+  `land_soft`, `guard`, `punch`, `kick`, `dodge`.
+- `--item <mhclo> <out.glb>` fits a clothing asset to the same body and exports
+  it alone, bound to the same skeleton.
+
+## View
+
+```
+./tools/view.sh assets/characters/runner_f.glb
+```
+
+Space: next animation. I: cycle the items in `assets/characters/items/`
+(each replaces the worn mesh of the same slot).
+
+## Equipment slots (shop items)
+
+Slots: **head** (hats, hair), **upper** (tops), **lower** (pants), **feet**
+(shoes), plus **weapons**.
+
+- Clothing items (upper, lower, feet) are skinned meshes fitted to the base
+  body and bound to the shared skeleton. In Godot an item mesh is parented to
+  the character's `Skeleton3D`; bones match by name.
+- Wearing an item hides what is under it: the body skin (MPFB delete groups)
+  **and** lower clothing layers. Not done yet for clothing layers, see Known issues.
+- Hats and weapons are rigid: attach to the head / hand bone
+  (`BoneAttachment3D`). Sculta is fine for these.
+- Many shop items can be recolours or texture swaps of one mesh.
+
+## Known issues
+
+- The system outfits (`female_casualsuit01` …) are one mesh for top and pants.
+  Real upper/lower slots need separate tops and pants (CC0 packs "Shirts 01",
+  "Pants 01") or splitting the suit.
+- The sneakers include socks that poke through the jeans at the ankles: items
+  must hide lower clothing layers, not only skin.
+- `female_casualsuit01`'s shirt print is the MakeHuman logo. Replace its texture
+  with our own design before shipping.
+- The GLB is ~20 MB, mostly textures. Consider Git LFS or smaller textures before
+  adding many items.

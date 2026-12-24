@@ -7,6 +7,10 @@ extends Node3D
 ##
 ## Controls: left-drag orbit · right-drag pan · wheel zoom · F reframe
 ##           C toggle size-reference capsule · Esc quit
+##           Space next animation (models with an AnimationPlayer)
+##           I     cycle equipment items from <model dir>/items/*.glb: each item is
+##                 bound to the model's skeleton by bone name and replaces the worn
+##                 mesh of the same slot (slot = mesh name without its digits)
 
 const DEFAULT_MODEL := "res://assets/models/sword.glb"
 const PLAYER_RADIUS := 0.4   # matches Player's CapsuleShape3D
@@ -24,6 +28,16 @@ var _pitch := -0.25
 var _dist := 2.0
 var _capsule: MeshInstance3D
 var _label: Label
+var _status := ""
+
+var _anim: AnimationPlayer
+var _anim_names: PackedStringArray = []
+var _anim_i := 0
+var _skeleton: Skeleton3D
+var _items: PackedStringArray = []
+var _item_i := -1
+var _equipped: Array[Node] = []
+var _hidden: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -48,6 +62,15 @@ func _ready() -> void:
 			"pitch": _pitch = kv[1].to_float()
 			"dist": _dist = kv[1].to_float()
 			"focus": _pivot.y = kv[1].to_float()
+			"anim":
+				var i := _anim_names.find(kv[1])
+				if i >= 0:
+					_anim_i = i
+					_anim.play(kv[1])
+					_refresh_status()
+			"item":
+				for k in kv[1].to_int():
+					_equip_next()
 
 
 func _resolve(arg: String) -> String:
@@ -137,11 +160,99 @@ func _load_model() -> void:
 	_model.add_child(scene)
 	add_child(_model)
 	_mtime = FileAccess.get_modified_time(abs_path)
+	_setup_animation()
+	_find_items()
 
+	# Rigged characters (MPFB/glTF convention) face +Z; turn them to face the camera
+	# like the -Z-facing Sculta props.
+	if not _model.find_children("*", "Skeleton3D", true, false).is_empty():
+		_model.rotation.y = PI
 	# Stand the model on the floor and centre it horizontally.
 	var box := _model_aabb()
 	_model.position = Vector3(-box.get_center().x, -box.position.y, -box.get_center().z)
-	_set_status("%s   size %.2f × %.2f × %.2f m" % [model_path.get_file(), box.size.x, box.size.y, box.size.z])
+	_status = "%s   size %.2f × %.2f × %.2f m" % [model_path.get_file(), box.size.x, box.size.y, box.size.z]
+	_refresh_status()
+
+
+func _setup_animation() -> void:
+	_anim = null
+	_anim_names = []
+	_skeleton = null
+	var players := _model.find_children("*", "AnimationPlayer", true, false)
+	if not players.is_empty():
+		_anim = players[0]
+		_anim_names = _anim.get_animation_list()
+		for n in _anim_names:
+			_anim.get_animation(n).loop_mode = Animation.LOOP_LINEAR
+		_anim_i = maxi(_anim_names.find("idle"), 0)
+		if not _anim_names.is_empty():
+			_anim.play(_anim_names[_anim_i])
+	var skels := _model.find_children("*", "Skeleton3D", true, false)
+	if not skels.is_empty():
+		_skeleton = skels[0]
+
+
+func _find_items() -> void:
+	_items = []
+	_item_i = -1
+	_equipped.clear()
+	_hidden.clear()
+	var dir := model_path.get_base_dir().path_join("items")
+	var abs_dir := ProjectSettings.globalize_path(dir)
+	if _skeleton == null or not DirAccess.dir_exists_absolute(abs_dir):
+		return
+	for f in DirAccess.get_files_at(abs_dir):
+		if f.get_extension() == "glb":
+			_items.append(abs_dir.path_join(f))
+
+
+static func _slot(node_name: String) -> String:
+	var last := node_name.split("_")[-1]
+	return last.rstrip("0123456789").to_lower()
+
+
+func _equip_next() -> void:
+	if _items.is_empty():
+		return
+	for n in _equipped:
+		n.queue_free()
+	_equipped.clear()
+	for h in _hidden:
+		h.visible = true
+	_hidden.clear()
+	_item_i += 1
+	if _item_i >= _items.size():
+		_item_i = -1            # back to what the model wears
+		_refresh_status()
+		return
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	if doc.append_from_file(_items[_item_i], state) != OK:
+		return
+	var item_scene := doc.generate_scene(state)
+	for mi in item_scene.find_children("*", "MeshInstance3D", true, false):
+		var mesh := mi as MeshInstance3D
+		var slot := _slot(mesh.name)
+		for worn in _skeleton.find_children("*", "MeshInstance3D", true, false):
+			if _slot(worn.name) == slot and worn.visible:
+				worn.visible = false
+				_hidden.append(worn)
+		mesh.get_parent().remove_child(mesh)
+		_skeleton.add_child(mesh)
+		mesh.skeleton = mesh.get_path_to(_skeleton)
+		_equipped.append(mesh)
+	item_scene.free()
+	_refresh_status()
+
+
+func _refresh_status() -> void:
+	var lines := _status
+	if not _anim_names.is_empty():
+		lines += "\nanimation: %s  (Space: next of %d)" % [_anim_names[_anim_i], _anim_names.size()]
+	if not _items.is_empty():
+		var item := "worn" if _item_i < 0 else _items[_item_i].get_file()
+		lines += "\nitem: %s  (I: cycle %d items)" % [item, _items.size()]
+	_set_status(lines)
 
 
 func _model_aabb() -> AABB:
@@ -202,5 +313,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				_frame()
 			KEY_C:
 				_capsule.visible = not _capsule.visible
+			KEY_SPACE:
+				if not _anim_names.is_empty():
+					_anim_i = (_anim_i + 1) % _anim_names.size()
+					_anim.play(_anim_names[_anim_i])
+					_refresh_status()
+			KEY_I:
+				_equip_next()
 			KEY_ESCAPE:
 				get_tree().quit()
