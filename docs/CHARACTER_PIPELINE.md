@@ -72,6 +72,11 @@ Finger angles are found by search, so changing `GRIP_RADIUS` and rebuilding is
 the whole adjustment. Clips listed in `THUMB_UP_CLIPS` (the run) also turn the
 forearms so the hands stand thumb-up.
 
+The idle is Moveset's `idle@brisk` breathing with a stance layered on top
+(`HAND_ON_HIP_CLIPS`): one hand on the hip, placed by two-bone IK every frame;
+the other arm hanging loose (`HANG_OUT_DEG`) ready for a weapon; legs swung out
+(`STANCE_DEG`) with the feet kept flat.
+
 To see the handle, build with `GRIP_PROBE=1` set and an output path outside the
 repo: each hand gets a white test rod. Never commit a probe build.
 

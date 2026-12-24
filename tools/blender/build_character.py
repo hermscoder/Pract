@@ -325,6 +325,106 @@ def thumb_up_fists(rig, act):
     rig.animation_data.action = None
 
 
+# Idle stance: one hand on the hip (elbow out), the other arm hanging loose a
+# little away from the body, ready to hold a weapon. Layered on the baked idle,
+# so its breathing and sway stay. The hip hand is placed by two-bone IK each
+# frame, relative to the hips, so it rides along with the body.
+HAND_ON_HIP_CLIPS = {"idle": "Left"}       # clip -> side whose hand goes on the hip
+HIP_HAND = (0.10, 0.10, -0.02)             # m from the hip joint: out, up, forward(+)/back(-)
+HANG_OUT_DEG = 12.0                        # the free arm swings this far from the body
+STANCE_DEG = 4.5                           # each leg swings out: wider, planted stance
+
+
+def _body_axes(rig):
+    """Armature-space unit vectors: up, forward (toes), and left (+X side of LeftUpLeg)."""
+    b = rig.data.bones
+    up = Vector((0, 0, 1))
+    fwd = b["mixamorig:LeftToeBase"].head_local - b["mixamorig:LeftFoot"].head_local
+    fwd = (fwd - up * fwd.dot(up)).normalized()
+    left = b["mixamorig:LeftUpLeg"].head_local - b["mixamorig:Hips"].head_local
+    left = (left - up * left.dot(up) - fwd * left.dot(fwd)).normalized()
+    return up, fwd, left
+
+
+def _aim(pb, target):
+    """Turn a pose bone (shortest arc, keeping its roll) so its tail points at target."""
+    cur = pb.matrix.copy()
+    rot = (pb.tail - pb.head).normalized().rotation_difference((target - pb.head).normalized())
+    new = (rot.to_matrix() @ cur.to_3x3()).to_4x4()
+    new.translation = cur.translation
+    pb.matrix = new
+    bpy.context.view_layer.update()
+
+
+def _key_rot(pb, frame):
+    path = "rotation_quaternion" if pb.rotation_mode == "QUATERNION" else "rotation_euler"
+    pb.keyframe_insert(path, frame=frame, group=pb.name)
+
+
+def hand_on_hip(rig, act, side):
+    """Pose `side` hand on the hip and swing the other arm out, in every frame of `act`."""
+    from mathutils import Matrix
+    scene, b, pbs = bpy.context.scene, rig.data.bones, rig.pose.bones
+    up, fwd, left = _body_axes(rig)
+    sgn = 1.0 if side == "Left" else -1.0
+    out = left * sgn
+    hip = b["mixamorig:%sUpLeg" % side].head_local
+    target_rest = hip + out * HIP_HAND[0] + up * HIP_HAND[1] + fwd * HIP_HAND[2]
+    hips_rest = b["mixamorig:Hips"].matrix_local
+    target_local = hips_rest.inverted() @ target_rest
+    arm, fore = pbs["mixamorig:%sArm" % side], pbs["mixamorig:%sForeArm" % side]
+    other = "Right" if side == "Left" else "Left"
+    free = pbs["mixamorig:%sArm" % other]
+    rig.animation_data.action = act
+    for f in range(int(act.frame_range[0]), int(act.frame_range[1]) + 1):
+        scene.frame_set(f)
+        hips_m = pbs["mixamorig:Hips"].matrix
+        fwd_now = (hips_m.to_3x3() @ (hips_rest.to_3x3().inverted() @ fwd)).normalized()
+        legs = []
+        for leg, sg_leg in (("Left", 1.0), ("Right", -1.0)):   # swing legs out, feet stay flat
+            thigh, foot = pbs["mixamorig:%sUpLeg" % leg], pbs["mixamorig:%sFoot" % leg]
+            foot_rot = foot.matrix.to_3x3().copy()
+            rot = Matrix.Rotation(math.radians(STANCE_DEG) * sg_leg * (1.0 if left.dot(Vector((1, 0, 0))) >= 0 else -1.0),
+                                  3, fwd_now)
+            m = thigh.matrix.copy()
+            new = (rot @ m.to_3x3()).to_4x4()
+            new.translation = m.translation
+            thigh.matrix = new
+            bpy.context.view_layer.update()
+            fm = foot_rot.to_4x4()
+            fm.translation = foot.matrix.translation
+            foot.matrix = fm
+            bpy.context.view_layer.update()
+            legs += [thigh, foot]
+        H = hips_m @ target_local                                   # wrist target
+        S = arm.head.copy()
+        a, c = arm.length, fore.length
+        d = min((H - S).length, a + c - 1e-4)
+        u = (H - S).normalized()
+        pole = (hips_m.to_3x3() @ (hips_rest.to_3x3().inverted() @ (out - fwd * 0.4))).normalized()
+        n = (pole - u * pole.dot(u)).normalized()                   # elbow bends out and back
+        x = (a * a - c * c + d * d) / (2 * d)
+        E = S + u * x + n * math.sqrt(max(a * a - x * x, 0.0))
+        _aim(arm, E)
+        _aim(fore, S + u * d)
+        # Free arm: swing out from the body about the forward axis.
+        m = free.matrix.copy()
+        side_out = (hips_m.to_3x3() @ (hips_rest.to_3x3().inverted() @ -out)).normalized()
+        for sign in (1.0, -1.0):                                    # pick the way that swings out
+            rot = Matrix.Rotation(math.radians(HANG_OUT_DEG) * sign, 3, fwd_now)
+            tip = free.head + rot @ (free.tail - free.head)
+            if (tip - free.tail).dot(side_out) > 0:
+                break
+        new = (rot @ m.to_3x3()).to_4x4()
+        new.translation = m.translation
+        free.matrix = new
+        bpy.context.view_layer.update()
+        for pb in [arm, fore, free] + legs:
+            _key_rot(pb, f)
+    rig.animation_data.action = None
+    print("HAND_ON_HIP", act.name, side)
+
+
 def _fcurves(act):
     if hasattr(act, "fcurves"):
         return list(act.fcurves)
@@ -373,6 +473,8 @@ def bake_animations(rig, anims):
     rig.animation_data.action = None
     fist_hands(rig, keep)
     for act in keep:
+        if act.name in HAND_ON_HIP_CLIPS:
+            hand_on_hip(rig, act, HAND_ON_HIP_CLIPS[act.name])
         if act.name in THUMB_UP_CLIPS:
             thumb_up_fists(rig, act)
     print("ANIMATIONS", sorted(a.name for a in keep))
