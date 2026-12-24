@@ -86,8 +86,9 @@ Each hand has a non-deforming **grip bone** (`mixamorig:RightHandGrip`,
 `…LeftHandGrip`) at the handle centre: +Y along the handle toward the index
 finger (blade side), +X along the fingers (edge side). Weapons attach there
 with their handle on +Y. Godot may rename `:` in bone names, so match the
-name's ending. In the viewer, **W** toggles the test sword
-(`assets/models/sword.glb`) on that bone.
+name's ending. In the viewer, **W** cycles the test swords on that bone: off, `edgeline`
+(`assets/models/sword.glb`), `katana` (`assets/models/katana.glb`); `weapon=N`
+picks one from the command line.
 
 To see the handle, build with `GRIP_PROBE=1` set and an output path outside the
 repo: each hand gets a white test rod. Never commit a probe build.

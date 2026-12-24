@@ -15,11 +15,14 @@ extends Node3D
 const DEFAULT_MODEL := "res://assets/models/sword.glb"
 const PLAYER_RADIUS := 0.4   # matches Player's CapsuleShape3D
 const PLAYER_HEIGHT := 1.8
-# Test weapon for rigged characters: attached to the grip bone the character
-# build adds (handle along the bone's +Y). The hand sits this far up the handle.
-const TEST_SWORD := "res://assets/models/sword.glb"
+# Test weapons for rigged characters: attached to the grip bone the character
+# build adds (handle along the bone's +Y). [name, path, how far up the handle
+# the hand sits]. W cycles off -> each sword in turn -> off.
+const TEST_SWORDS := [
+	["edgeline", "res://assets/models/sword.glb", 0.15],
+	["katana", "res://assets/models/katana.glb", 0.16],
+]
 const SWORD_GRIP_BONE := "mixamorig:RightHandGrip"
-const SWORD_HAND_ON_HANDLE := 0.15
 
 var model_path := DEFAULT_MODEL
 var _model: Node3D
@@ -43,7 +46,7 @@ var _items: PackedStringArray = []
 var _item_i := -1
 var _equipped: Array[Node] = []
 var _hidden: Array[Node3D] = []
-var _weapon_on := false
+var _weapon_i := -1   # index into TEST_SWORDS, -1 = none
 var _weapon: Node3D
 
 
@@ -80,7 +83,7 @@ func _ready() -> void:
 				for k in kv[1].to_int():
 					_equip_next()
 			"weapon":
-				_weapon_on = kv[1] != "0"
+				_weapon_i = clampi(kv[1].to_int(), 0, TEST_SWORDS.size()) - 1
 				_attach_weapon()
 
 
@@ -224,18 +227,19 @@ func _attach_weapon() -> void:
 	if is_instance_valid(_weapon):
 		_weapon.queue_free()
 	_weapon = null
-	if not _weapon_on or not _has_grip():
+	if _weapon_i < 0 or not _has_grip():
 		_refresh_status()
 		return
 	var doc := GLTFDocument.new()
 	var state := GLTFState.new()
-	if doc.append_from_file(ProjectSettings.globalize_path(TEST_SWORD), state) != OK:
+	var spec: Array = TEST_SWORDS[_weapon_i]
+	if doc.append_from_file(ProjectSettings.globalize_path(spec[1]), state) != OK:
 		return
 	var sword := doc.generate_scene(state) as Node3D
 	var att := BoneAttachment3D.new()
 	att.bone_name = _grip_bone()
 	_skeleton.add_child(att)
-	sword.position = Vector3(0, -SWORD_HAND_ON_HANDLE, 0)
+	sword.position = Vector3(0, -float(spec[2]), 0)
 	att.add_child(sword)
 	_weapon = att
 	_refresh_status()
@@ -304,7 +308,7 @@ func _refresh_status() -> void:
 			names.append(path.get_file().get_basename())
 		lines += "\nI: swap items (%s)   now: %s" % [" / ".join(names), names[_item_i + 1]]
 	if _has_grip():
-		lines += "\nW: test sword in hand (on / off)   now: %s" % ("on" if _weapon_on else "off")
+		lines += "\nW: test sword in hand (off / edgeline / katana)   now: %s" % ("off" if _weapon_i < 0 else TEST_SWORDS[_weapon_i][0])
 	_set_status(lines)
 
 
@@ -374,7 +378,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_I:
 				_equip_next()
 			KEY_W:
-				_weapon_on = not _weapon_on
+				_weapon_i = (_weapon_i + 2) % (TEST_SWORDS.size() + 1) - 1
 				_attach_weapon()
 			KEY_ESCAPE:
 				get_tree().quit()

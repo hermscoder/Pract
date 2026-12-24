@@ -1,0 +1,50 @@
+# Pract "Violet Crescent" sword. Original design: a long, gently curved
+# single-edged blade with a polished edge band, round bronze guard, and an
+# oval purple-wrapped grip with light studs.
+# Units: metres, Z-up (glTF export converts to Godot's Y-up).
+# Origin at the bottom of the grip; the blade points +Z, the cutting edge
+# faces +X (same conventions as sword.sculta, so it fits the grip bone).
+
+grip_len = 0.26
+blade_len = 0.74
+blade_z0 = grip_len + 0.022
+t = 0.008          # blade thickness
+n = 16             # blade profile samples
+k = 0.045          # curvature: the tip bows this far toward the spine (-X)
+def cx(s)= -k * (s / blade_len) * (s / blade_len)
+def wd(s)= 0.032 - 0.006 * s / blade_len
+
+# Blade core: curved profile in XY (x = width, y = length), extruded by
+# thickness and stood up along +Z. Edge side is convex, tip sweeps to the spine.
+edge_pts = [(cx(blade_len * i / n) + wd(blade_len * i / n) / 2, blade_len * i / n) for i in range(n)]
+spine_pts = [(cx(blade_len * (n - 1 - i) / n) - wd(blade_len * (n - 1 - i) / n) / 2, blade_len * (n - 1 - i) / n) for i in range(n)]
+tip = [(cx(blade_len) + 0.010, blade_len - 0.01), (cx(blade_len) - 0.013, blade_len + 0.04)]
+blade = extrude2d(edge_pts + tip + spine_pts, -t / 2, t / 2)
+  | rot(90, 0, 0) | move(0, 0, blade_z0)
+  | mat("blade_steel", color=(0.42, 0.52, 0.62), metallic=0.9, roughness=0.25)
+
+# Polished edge band: a lighter strip along the edge and around the tip,
+# a hair thicker than the core so it shows on both faces.
+band_pts = [(cx(blade_len * i / n) + wd(blade_len * i / n) / 2 + 0.001, blade_len * i / n) for i in range(n)]
+band_in = [(cx(blade_len * (n - 1 - i) / n) + wd(blade_len * (n - 1 - i) / n) / 2 - 0.009, blade_len * (n - 1 - i) / n) for i in range(n)]
+band = extrude2d(band_pts + [(cx(blade_len) + 0.011, blade_len - 0.01), (cx(blade_len) - 0.0135, blade_len + 0.0405)] + band_in, -0.0045, 0.0045)
+  | rot(90, 0, 0) | move(0, 0, blade_z0)
+  | mat("edge_polish", color=(0.78, 0.84, 0.9), metallic=0.95, roughness=0.15)
+
+# Collar at the blade root
+collar = box(0.036, 0.014, 0.022, at=(0, 0, grip_len + 0.011)) | bevel(sharp, 0.002)
+  | mat("bronze", color=(0.62, 0.42, 0.16), metallic=0.85, roughness=0.4)
+
+# Guard: round bronze disc
+guard = cyl(0.036, 0.008, segs=24, z0=grip_len - 0.004) | bevel(top_rim, 0.002)
+  | mat("bronze", color=(0.62, 0.42, 0.16), metallic=0.85, roughness=0.4)
+
+# Grip: oval purple wrap with small flat diamond studs down both faces
+grip = cyl(0.016, grip_len - 0.03, segs=16, z0=0.025) | scale(1.15, 0.85, 1)
+  | mat("grip_wrap", color=(0.38, 0.06, 0.40), roughness=0.8)
+studs = [box(0.0065, 0.002, 0.0065, at=(0, 0.0136, 0.045 + i * 0.033), rot=(0, 45, 0)) for i in range(6)] + [box(0.0065, 0.002, 0.0065, at=(0, -0.0136, 0.045 + i * 0.033), rot=(0, 45, 0)) for i in range(6)]
+  | mat("wrap_stud", color=(0.9, 0.8, 0.6), roughness=0.6)
+
+# Pommel cap
+pommel = cyl(0.019, 0.026, segs=16, z0=0) | scale(1.15, 0.85, 1) | bevel(bottom_rim, 0.004)
+  | mat("bronze", color=(0.62, 0.42, 0.16), metallic=0.85, roughness=0.4)
